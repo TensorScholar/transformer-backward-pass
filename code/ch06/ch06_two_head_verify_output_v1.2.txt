@@ -1,0 +1,46 @@
+torch=2.15.0+cpu
+config: B=1 T=4 V=7 d=8 H=2 d_h=4 d_ff=8 L=1
+scale factor 1/sqrt(d_h)=0.500000 != 1/sqrt(d)=0.353553  (C2)
+loss=2.375468552596
+
+manual vs autograd relative errors
+  g1    1.872e-16
+  g2    8.986e-17
+  gf    3.665e-17
+  W_Q   9.284e-17
+  W_K   6.844e-17
+  W_V   1.081e-16
+  W_O   8.591e-17
+  W_g   1.216e-16
+  W_u   1.115e-16
+  W_d   6.132e-17
+  W_out 3.398e-17
+  E     8.299e-17
+
+per-head masked-softmax invariants
+  head 0: max |row sum of bar s| = 3.469e-18; masked entries exactly zero
+  head 1: max |row sum of bar s| = 6.939e-18; masked entries exactly zero
+
+mutation controls (all are multi-head specific)
+  drop_head_k_v_path               worst=4.397e-01
+  sum_instead_of_concat            worst=6.560e-01
+  drop_v_merge                     worst=5.312e-01
+  drop_first_residual_identity     worst=3.875e-01
+  drop_second_residual_identity    worst=9.157e-01
+
+central finite differences (all branch families, epsilon sweep)
+  g1   (0,)      analytic=-5.97015384e-02 best_rel=1.111e-11
+  g2   (3,)      analytic=-1.17825441e-02 best_rel=5.486e-11
+  gf   (2,)      analytic=+2.66309854e-01 best_rel=6.157e-12
+  W_Q  (0, 0)    analytic=-7.28122392e-03 best_rel=3.556e-12
+  W_K  (1, 2)    analytic=-8.10953208e-03 best_rel=2.120e-10
+  W_V  (2, 0)    analytic=-1.17637155e-01 best_rel=7.861e-11
+  W_O  (0, 3)    analytic=+6.63037720e-02 best_rel=1.428e-11
+  W_g  (1, 1)    analytic=+9.13232036e-03 best_rel=1.648e-10
+  W_u  (2, 3)    analytic=+1.77279712e-01 best_rel=1.076e-11
+  W_d  (0, 2)    analytic=+1.59071247e-04 best_rel=5.440e-09
+  W_out(1, 0)    analytic=+5.92411019e-02 best_rel=8.514e-11
+  E    (2, 3)    analytic=+1.54024992e-01 best_rel=9.287e-10
+
+worst=1.872e-16  worst_fd=5.440e-09
+TWO_HEAD_CHECKS_PASSED

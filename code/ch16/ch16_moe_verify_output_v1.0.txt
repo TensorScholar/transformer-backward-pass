@@ -1,0 +1,76 @@
+==============================================================================
+Chapter 16 -- mixture of experts: routing, FLOPs, and the aux loss
+n_exp = 8 experts, d_ff = 1024 PER EXPERT, top-K = 2.
+Experts are NOT named E: the contract registers E as the embedding
+matrix (ID 1). The count is n_exp and the index is a.
+==============================================================================
+
+[1] active FLOPs per token: dense vs top-2 sparse
+    dense    12,582,912 params    25,165,824 FLOPs/token
+    moe      25,174,016 params    12,599,296 FLOPs/token
+    router costs 8,192 MACs/token (0.130% of the active total)
+    all-experts total would be 50,348,032 FLOPs (sparsity 4.0x)
+  ok    MoE uses 1.9974x fewer active FLOPs (25,165,824 vs 12,599,296)
+  ok    while holding 2.0007x the parameters (25,174,016 vs 12,582,912) -- the two ratios point in opposite directions, which IS the decoupling
+  ok    dense is exactly 6*d*d_ff = 25,165,824 FLOPs
+  ok    MoE is exactly d*n_exp + K*3*d*d_ff = 6,299,648 MACs
+  ok    the router itself is under 1% of the active compute, so routing is structurally free and the experts are the whole bill
+
+[2] weight VRAM: where the decoupling stops
+    dense   50,331,648 B  (48.00 MiB)
+    moe    100,696,064 B  (96.03 MiB)
+    router is 0.0325% of the MoE bytes
+  ok    MoE weights cost 2.0007x the dense weights (96.03 vs 48.00 MiB) -- VRAM goes UP by the capacity factor
+  ok    and the VRAM ratio EQUALS the parameter ratio, because bytes are parameters times a constant -- the decoupling is between compute and parameter count, not between compute and memory
+  ok    the router is 0.0325% of the bytes, so it is not where the memory went
+
+[3] the auxiliary loss gradient, against the analytic form
+    loss value 1.683024 (above 1: True)
+    max abs err vs analytic: 6.939e-18
+    popular expert 0 (share 1.0000): mean logit grad +0.002707 -> pushed DOWN
+    starved expert 1 (share 0.0781): mean logit grad -0.000327 -> pushed UP
+    unmasked logits carry gradient: True
+  ok    analytic gradient matches autograd to 6.94e-18 -- the softmax-Jacobian term included, which the first version omitted at 0.125 error
+  ok    the mechanism is comparative: over-represented experts are pushed down AND under-represented experts are pushed up, from both sides
+  ok    even UNMASKED logits carry gradient through the softmax denominator -- changing them changes every selected expert's probability
+
+[4] the uniform value is K, and the bound needs calibration
+    uniform top-2 dispatch loss: 2.000000 (== K: True)
+    calibrated n*sum(v^2): worst 1.095190 over 256 draws, uniform gives 1.000000
+  ok    uniform dispatch gives exactly K = 2.0, not 1 -- every 'equals one' statement is the top-1 special case
+  ok    and conditional on calibration, n*sum(v^2) >= 1 with equality iff uniform -- the true theorem, not the false unconditional one
+  ok    every token dispatches to exactly K experts
+  ok    tied probabilities still select exactly K ([1.0, 1.0, 0.0, 0.0]...) -- no duplicate-expert double count
+  ok    the router's softmax rows sum to 1
+  ok    the forward equals the explicit per-expert sum term by term, so the K-way merge is what the code computes
+
+[5] routing at the brief's scale: 50 steps, and whether aux helps
+    uniform reference share: 0.1250   monopoly bound: 1.0
+    seed 0: no-aux top 0.1562 (1.25x uniform)  |  aux top 0.1504 (1.20x uniform)
+  ok    no monopoly at 50 steps (top 0.1562, not > 0.9) -- reported, not manufactured
+  ok    but the loop IS engaged: 1.25x uniform without the aux loss
+  ok    no dead expert in either run -- starvation has not occurred here
+    efficacy across seeds (win rate = aux top share strictly below):
+      gamma=0.01  no-aux 0.1533  aux 0.1572  win rate 50%  improvement -0.0039
+      gamma=0.1   no-aux 0.1533  aux 0.1548  win rate 50%  improvement -0.0015
+      gamma=0.5   no-aux 0.1533  aux 0.1787  win rate 0%  improvement -0.0254
+  ok    at 50 steps the aux outcome is NOT significant on any gamma (no unanimous, sized win anywhere) -- the seed-0 restoration is noise, and claiming it would be reporting noise as signal
+  ok    and a large gamma HURTS on average (improvement negative), so 'more regularisation is better' is false here
+
+[6] how far the loop can drive it (fast router)
+    router x  1: no-aux top 0.1445 (1.16x)  |  aux top 0.1445 (1.16x)
+    router x 20: no-aux top 0.4531 (3.62x)  |  aux top 0.4629 (3.70x)
+    router x100: no-aux top 0.4824 (3.86x)  |  aux top 0.4883 (3.91x)
+  ok    a fast router drives concentration to 0.4824 -- the loop has real force when the router outruns the experts (absolute value is build-sensitive: 0.49 on the reference torch-2.10 environment, ~0.31-0.35 on 2.15)
+  ok    and that is 3.86x uniform -- past the seed-noise band around the uniform floor
+  ok    yet even there: no monopoly (top > 0.9) in any configuration
+  ok    and no dead expert in any configuration -- the absorbing state is not reached at this scale
+
+[7] a guard that must be able to FAIL
+  ok    independent recount matches the model (12,582,912 / 6,299,648 MACs)
+  ok    allocation matches the model (12,582,912 / 25,174,016 params)
+  ok    a consistently concentrated routing scores 6.2278, above the uniform value 2.0 -- the loss distinguishes what it claims to, when the state it is asked about can actually occur
+
+==============================================================================
+CH16_MOE_VERIFY_PASSED
+==============================================================================

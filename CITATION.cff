@@ -1,0 +1,30 @@
+cff-version: 1.2.0
+message: "If you use this companion verification suite or vector figures, please cite this repository."
+type: software
+title: "The Transformer Backward Pass: Derivations, Numerics, and Memory Contracts from Autograd to Tiled Attention (Companion Verification Suite)"
+authors:
+  - family-names: Atashi
+    given-names: Muhammad
+    email: muhammadatashii@gmail.com
+    website: "https://muhammad-atashi.pages.dev"
+repository-code: "https://github.com/TensorScholar/transformer-backward-pass"
+url: "https://github.com/TensorScholar/transformer-backward-pass"
+license: MIT
+version: "1.0.0"
+date-released: "2026-11-27"
+keywords:
+  - transformer
+  - backpropagation
+  - reverse-mode differentiation
+  - matrix calculus
+  - flash-attention
+  - tiled attention
+  - floating-point numerics
+  - grouped-query attention
+  - rotary position embedding
+  - pytorch
+abstract: >-
+  Deterministic CPU PyTorch and NumPy reference implementation, numerical
+  verification harnesses, and vector figures accompanying the unpublished
+  first-edition graduate monograph "The Transformer Backward Pass: Derivations,
+  Numerics, and Memory Contracts from Autograd to Tiled Attention".

@@ -1,0 +1,69 @@
+==============================================================================
+Chapter 17 -- final synthesis: the integrated decoder
+RMSNorm + GQA + RoPE + SwiGLU/MoE, with a KV-cache generate loop.
+Every primitive is imported from tgd/, not reimplemented.
+==============================================================================
+
+[1] the configuration and its parameter model
+    d=640 L=12 H=10 H_kv=2 d_h=64 d_ff=2560 V=16000 ffn=dense
+    n_params (model): 91,274,880
+    n_params (actual): 91,274,880
+  ok    the parameter model matches allocation exactly (91,274,880 = 91,274,880)
+  ok    91.3M parameters is the brief's ~100M scale
+  ok    this is genuinely GQA (H_kv=2 < H=10), not MHA relabeled
+  ok    per-head width d_h = 64, so the 1/sqrt(d_h) scale of contract C2 is exercised at production width
+
+[2] end-to-end memory at N=2048
+    weights : 348.19 MiB
+    KV cache: 24.00 MiB  (MHA would be 120.00 MiB)
+    total   : 372.19 MiB
+    GQA cache saving vs MHA: 5.0x
+    KV share of total: 6.4%  weights: 93.6%
+  ok    GQA cache saving is exactly H/H_kv = 5x
+  ok    weight bytes are exactly 4x params (float32, no hidden terms)
+  ok    KV bytes are exactly 2*L*d_kv*T*e -- the Chapter 9 formula
+  ok    weights are 93.6% of the total: at batch 1 the model dominates and the cache is small, which is why batch-1 latency is a weights-bandwidth story
+    MoE variant (4 experts, top-2): 268,252,800 params, 1047.3 MiB total
+  ok    the MoE variant holds 2.94x the parameters -- capacity up, as Chapter 16 promises
+
+[3] prefill and cached decode agree
+    max logit deviation over 4 decode steps: 2.193e-05
+  ok    prefill and decode agree to 2.19e-05 -- the cache logic is proved, not restated
+  ok    prefill logits are all finite on the 91M model
+
+[4] 20-token generation, timed
+    machine: macOS-27.2-arm64-arm-64bit
+    wall time: 0.3930 s for 20 tokens
+    throughput: 50.89 tok/s
+    bytes moved: 7.671 GB
+    achieved bandwidth: 19.52 GB/s
+    decode intensity: 0.381 FLOP/byte
+    prefill/decode max dev on 91M: 2.921e-05
+  ok    50.9 tok/s is a running system, not a trace
+  ok    intensity 0.381 < 1 FLOP/byte: decode is memory-bound, as Chapters 9 and 11 require
+  ok    and the timed run computed the right thing while being timed
+  ok    per-step KV traffic (0.21 MiB) is below weight traffic (348 MiB) -- weights dominate at batch 1, which is the whole of the bandwidth story
+  ok    19.5 GB/s achieved -- a measured bandwidth, not a specification peak
+    timing over 4 runs: mean 0.1282s  sample SD 0.0053s  rel 4.1%  best 0.1210s
+  ok    wall-clock spread is 4.1% (sample SD over 4 runs) -- below 25%, so the headline tok/s means something; above it the machine would be too noisy to quote
+
+[5] determinism and vocabulary
+  ok    same (config, seed, prompt) gives bitwise-identical tokens
+  ok    all generated ids in [0, 16000)
+  ok    generate returns prompt + n_new tokens (1, 14)
+
+[6] the MoE path runs end to end
+  ok    MoE prefill logits finite at 4 experts, top-2
+  ok    MoE generated ids in vocabulary
+  ok    the MoE variant is a different-sized model, honestly reported
+
+[7] guards that must be able to FAIL
+  ok    independent prefill/decode check agrees (1.01e-06)
+  ok    GQA at G=1 is bitwise the canonical MHA block (0.0e+00)
+  ok    parameter model matches allocation on the small config too
+  ok    small-config generation deterministic and in-vocabulary
+  ok    decoding at absolute position 100 instead of 0 changes logits by 7.488e+00 -- the classic silent bug is detectable, so the agreement in [3] is testing something
+
+==============================================================================
+CH17_MODEL_VERIFY_PASSED
+==============================================================================

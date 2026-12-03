@@ -1,0 +1,55 @@
+==========================================================================
+Chapter 2 -- The Matrix-VJP Bridge
+torch 2.13.0   dtype torch.float64
+==========================================================================
+
+[1] the 2x2 example the chapter prints, derived longhand
+    X      = [[1.0, 2.0], [3.0, 4.0]]
+    W      = [[5.0, 6.0], [7.0, 8.0]]
+    Y = XW = [[19.0, 22.0], [43.0, 50.0]]
+  ok    longhand X_bar loop equals the closed form Y_bar W^T
+  ok    longhand W_bar loop equals the closed form X^T Y_bar
+    Y_bar W^T = [[-3.5, -4.5], [11.5, 16.0]]
+    X^T Y_bar = [[6.5, -0.25], [9.0, -1.0]]
+  ok    X_bar[0,0] = 0.5*W[0,0] + (-1)*W[0,1] = 0.5*5 - 1*6 = -3.5
+  ok    X_bar[0,1] = 0.5*W[1,0] + (-1)*W[1,1] = 0.5*7 - 1*8 = -4.5
+  ok    X_bar[1,0] = 2*W[0,0] + 0.25*W[0,1] = 2*5 + 0.25*6 = 11.5
+  ok    X_bar[1,1] = 2*W[1,0] + 0.25*W[1,1] = 2*7 + 0.25*8 = 16
+
+[2] against autograd, non-square and rectangular
+  ok    (2x2) @ (2x2):  X_bar rel 0.00e+00,  W_bar rel 0.00e+00
+  ok    (3x4) @ (4x5):  X_bar rel 0.00e+00,  W_bar rel 0.00e+00
+  ok    (5x4) @ (4x3):  X_bar rel 0.00e+00,  W_bar rel 0.00e+00
+  ok    (1x6) @ (6x1):  X_bar rel 0.00e+00,  W_bar rel 0.00e+00
+  ok    (4x1) @ (1x7):  X_bar rel 0.00e+00,  W_bar rel 0.00e+00
+
+[3] the convention is not cosmetic: the two orientations differ
+  ok    Y = X W :  X_bar = Y_bar W^T (0.00e+00), W_bar = X^T Y_bar (0.00e+00)
+  ok    Y = W A :  W_bar = Y_bar A^T (0.00e+00), A_bar = W^T Y_bar (0.00e+00)
+  ok    orientation summary: weight-on-right -> transpose the weight for the input adjoint; weight-on-left -> transpose the weight for the INPUT adjoint. One convention must be chosen, not remembered twice
+
+[4] central finite differences, both operands, epsilon sweep
+    X[0,0]  analytic=-2.08581839e+00 best_rel=6.531e-13
+    X[2,3]  analytic=+1.68316529e+00 best_rel=3.208e-12
+    W[0,0]  analytic=+3.99936647e+00 best_rel=6.345e-13
+    W[3,4]  analytic=-1.23568482e+00 best_rel=6.099e-12
+  ok    worst best-epsilon FD relative error 6.099e-12 < 5e-6
+
+[5] deletion mutations (contract A.6)
+    no_transpose_on_W      worst=1.929e-01   (use X Y_bar instead of X^T Y_bar -- dimensions still line up, which is why the bug is silent)
+  ok    no_transpose_on_W is detected
+    no_transpose_on_X      worst=3.537e-01   (use Y_bar W instead of Y_bar W^T)
+  ok    no_transpose_on_X is detected
+    swap_operands          worst=4.338e-01   (contract the wrong index pair entirely)
+  ok    swap_operands is detected
+
+[6] the trace pairing that forces the transpose
+  ok    sum_ij A_ij B_ij = tr(A^T B) = <A,B>   (2.763797718069)
+  ok    d/dA of <A,B> is B -- elementwise, no transpose involved
+  ok    dL/dA = G D^T  (0.00e+00);  shape (3, 4) == (3, 4)
+  ok    dL/dD = A^T G  (0.00e+00);  shape (4, 2) == (4, 2)
+  ok    this is the same result as X_bar = Y_bar W^T, W_bar = X^T Y_bar, so the trace derivation and the rule are not two different facts
+
+==========================================================================
+CH02_VJP_BRIDGE_PASSED
+==========================================================================

@@ -1,0 +1,78 @@
+/Users/mohammadatashi/Documents/Projects/Book/02-White-Box-Transformer/code/ch05/ch05_residual_contract.py:188: UserWarning: Converting a tensor with requires_grad=True to a scalar may lead to unexpected behavior.
+Consider using tensor.detach() first. (Triggered internally at /Users/runner/work/pytorch/pytorch/torch/csrc/autograd/generated/python_variable_methods.cpp:823.)
+  check(float(tr.R_bar.abs().max()) > 0 and float(tr.X_attn_bar.abs().max()) > 0,
+==========================================================================
+Chapter 5 -- Residual Streams and the Accumulation Contract
+torch 2.13.0   dtype torch.float64
+==========================================================================
+
+[1] invariant I3: the identity path carries the adjoint unchanged
+  ok    R_bar == Xp_bar (identity) + R_ffn (transformed)
+  ok    F_bar == Xp_bar exactly: the FFN branch's immediate adjoint
+  ok    X_bar == R_bar (identity) + X_attn (attention)
+  ok    Y_bar == R_bar: the attention branch receives the merged adjoint
+  ok    with both transformed branches zeroed, X_bar == Xp_bar EXACTLY (bitwise, not approximately)
+  ok    and the equality is bitwise, which is what 'no factor, no Jacobian' means operationally
+
+[2] x_bar = y_bar + J_f(x)^T y_bar, verified on a real f
+  ok    autograd supplies J_f^T up directly, without J_f ever being formed
+  ok    and it has the shape of x, which is the requirement on an adjoint
+    ||up||=6.553528   ||J_f^T up||=82.406643   ratio=12.5744
+  ok    the transformed path contributes a NONZERO adjoint, so the merge is a genuine sum of two nonzero terms rather than a formality
+
+[3] the canonical block: both merges have exactly the right paths
+  ok    merge X_ell == R_bar + X_attn_bar (identity + attention)
+  ok    both summands are nonzero: R_bar max 7.079e-01, X_attn_bar max 3.849e-01
+
+[4] stacked blocks: the adjoint accumulates through depth
+  ok    L=1: embedding gradient matches autograd (rel 3.58e-16)
+  ok    L=1: the adjoint reaching X_0 is nonzero (max 6.003e-01)
+  ok    L=2: embedding gradient matches autograd (rel 1.88e-16)
+  ok    L=2: the adjoint reaching X_0 is nonzero (max 2.035e-01)
+  ok    L=4: embedding gradient matches autograd (rel 2.83e-16)
+  ok    L=4: the adjoint reaching X_0 is nonzero (max 1.478e-01)
+  ok    L=8: embedding gradient matches autograd (rel 1.37e-16)
+  ok    L=8: the adjoint reaching X_0 is nonzero (max 9.750e-02)
+
+[5] where each identity-path deletion is detectable
+    drop_first_residual_identity:
+        detected via E      rel 5.514e-01
+  ok    drop_first_residual_identity is detectable via ['E']
+  ok    the FIRST identity path is detectable ONLY through E, and the affected parameters are exactly ['E']
+    drop_second_residual_identity:
+        detected via E      rel 6.657e-01
+        detected via g1     rel 9.968e-01
+        detected via W_Q    rel 9.268e-01
+        detected via W_K    rel 9.883e-01
+        detected via W_V    rel 9.619e-01
+        detected via W_O    rel 9.240e-01
+  ok    drop_second_residual_identity is detectable via ['E', 'g1', 'W_Q', 'W_K', 'W_V', 'W_O']
+  ok    the SECOND identity path is visible in 6 parameters, so it is much easier to notice
+
+    The asymmetry is the practical lesson: an earlier harness in this project
+    compared only the block parameters and reported the first-identity mutation
+    as undetectable. It was undetectable *there*.
+
+[6] contrast: deleting a TRANSFORMED path, for comparison
+  ok    drop_v_merge is detectable via 2 parameters: ['g1', 'E']
+
+[7] blast radius of every registered merge, ranked
+    drop_second_residual_identity    6 parameter(s): ['W_O', 'W_Q', 'W_K', 'W_V', 'g1', 'E']
+    drop_u_path                      7 parameter(s): ['g2', 'W_O', 'W_Q', 'W_K', 'W_V', 'g1', 'E']
+    drop_v_merge                     2 parameter(s): ['g1', 'E']
+    drop_qk_path                     2 parameter(s): ['g1', 'E']
+    drop_first_residual_identity     1 parameter(s): ['E']
+
+    ranking (most visible first):
+       7  drop_u_path
+       6  drop_second_residual_identity
+       2  drop_v_merge
+       2  drop_qk_path
+       1  drop_first_residual_identity
+  ok    all five merges have a measured blast radius
+  ok    the FIRST residual identity has the smallest blast radius (1 parameter: ['E'])
+  ok    the inversion is confirmed: the merge whose omission stops a whole block receiving gradient from its own residual stream is the LEAST visible (1 parameter), against 7 for the most visible (drop_u_path) -- a factor of 7
+
+==========================================================================
+CH05_RESIDUAL_CONTRACT_PASSED
+==========================================================================

@@ -1,0 +1,72 @@
+ch07_experiment_checks  python=3.12.16  torch=2.15.0+cpu
+verifies: the six committed CSVs against every quantitative table and
+directional claim in chapters/07_TRAINING_DYNAMICS_v1.0.md (Secs. 7.2-7.8)
+
+==============================================================================
+Chapter 7 -- experiment checks: manuscript tables vs committed CSVs
+==============================================================================
+
+[1] attention scaling table (Sec. 7.2, d_h in {16,64,256})
+  ok    d_h= 16   scaled: means 1.02452 0.84166 0.07904 0.28470 match the printed row
+  ok    d_h= 16   scaled: n=12 seeds per cell
+  ok    d_h= 16 unscaled: means 4.09808 0.32641 0.07369 0.69842 match the printed row
+  ok    d_h= 16 unscaled: n=12 seeds per cell
+  ok    d_h= 64   scaled: means 0.99927 0.84390 0.07617 0.28586 match the printed row
+  ok    d_h= 64   scaled: n=12 seeds per cell
+  ok    d_h= 64 unscaled: means 7.99417 0.15135 0.05559 0.84783 match the printed row
+  ok    d_h= 64 unscaled: n=12 seeds per cell
+  ok    d_h=256   scaled: means 0.99388 0.85113 0.07793 0.28429 match the printed row
+  ok    d_h=256   scaled: n=12 seeds per cell
+  ok    d_h=256 unscaled: means 15.90207 0.07150 0.04345 0.92745 match the printed row
+  ok    d_h=256 unscaled: n=12 seeds per cell
+  ok    unscaled score std grows as sqrt(d_h): ratios 1.951, 1.989 (manuscript: x1.95 then x1.99)
+  ok    scaled score std stays O(1): 1.025 -> 0.999 -> 0.994
+  ok    unscaled entropy falls monotonically: 0.326 -> 0.151 -> 0.071
+  ok    at d_h=256 unscaled max prob 0.9275 > 92% on a single key
+
+[2] clipping (Sec. 7.3, c=2.5, n=5 seeds, 60 steps)
+  ok    moderate cumulative clip fraction 0.0367 = 3.67%
+  ok    extreme cumulative clip fraction 0.7733 = 77.33%
+  ok    moderate |g0| 2.92533±0.16627 = 2.92533±0.16627
+  ok    extreme |g0| 6.21492±0.67664 = 6.21491±0.67664
+  ok    moderate_clip: |g0| after clip = 2.50000 for every seed
+  ok    extreme_clip: |g0| after clip = 2.50000 for every seed
+  ok    moderate: clipping does not move step-0 update/weight (0.01913 -> 0.01913; manuscript 0.01913 / 0.00650)
+  ok    extreme: clipping does not move step-0 update/weight (0.00650 -> 0.00650; manuscript 0.01913 / 0.00650)
+
+[3] initialization scale (Sec. 7.4, step 59)
+  ok    sigma=0.005: loss 3.0918±0.1258, grad norm 1.5482±0.1247 match the printed row (3.0918/1.5482)
+  ok    sigma=0.02: loss 2.7530±0.0211, grad norm 1.6056±0.0907 match the printed row (2.753/1.6056)
+  ok    sigma=0.08: loss 2.5927±0.0427, grad norm 1.4564±0.0875 match the printed row (2.5927/1.4564)
+  ok    sigma=0.3: loss 3.3842±0.0656, grad norm 2.0641±0.3532 match the printed row (3.3842/2.0639)
+  ok    loss is U-shaped with interior optimum at sigma=0.08: 3.0918 -> 2.7530 -> 2.5927 -> 3.3842
+
+[4] normalization fork (Sec. 7.5, step 0)
+  ok    normalized g0 2.925±0.166 = 2.925±0.166
+  ok    unnormalized g0 0.1094±0.0016 = 0.1094±0.0016
+  ok    gradient-norm ratio 26.7 = 26.7x before any training step
+  ok    layer-4 residual RMS 0.5705 vs 0.0851 (printed 0.5705 / 0.0851)
+  ok    logit RMS 0.5534 vs 0.0470 (printed 0.5534 / 0.0470)
+
+[5] LR x init grid (Sec. 7.6): interior optima, different preferred LRs)
+  ok    full_norm @ init 0.02: argmin lr=0.004 is interior (best cell 3.0045)
+  ok    full_norm @ init 0.08: argmin lr=0.004 is interior (best cell 2.8076)
+  ok    no_norm @ init 0.02: argmin lr=0.006 is interior (best cell 3.3523)
+  ok    no_norm @ init 0.08: argmin lr=0.006 is interior (best cell 3.1226)
+  ok    no_norm @ init 0.02, lr 0.02 diverged: held-out loss 23.2014 > 4.0 (the figure clips its axis at 4.0 and labels this cell)
+  ok    best normalized cell 2.8076 = 2.8076
+  ok    best unnormalized cell 3.1226 = 3.1226
+  ok    the gap narrows but does not close: 0.3150 > 0
+
+[6] norm placement (Sec. 7.7, paired, n=6)
+  ok     full_norm: held-out 2.8188±0.0257 = 2.8188
+  ok    block_only: held-out 2.8533±0.0340 = 2.8533
+  ok    final_only: held-out 3.0209±0.0279 = 3.0209
+  ok       no_norm: held-out 3.2939±0.0161 = 3.2939
+  ok    placement ordering: full < block-only < final-only < none 2.8188 -> 2.8533 -> 3.0209 -> 3.2939
+
+[7] depth (Sec. 7.8): global gradient norm vs depth
+  ok    global gradient norm grows monotonically with depth: 1:1.377 -> 2:1.552 -> 4:1.937 -> 8:2.330 -> 12:2.527
+  ok    block-0 after-FFN gradient RMS comparable across depths (spread 0.38x of the mean): residual stream carries depth
+
+CH07_EXPERIMENT_CHECKS_PASSED

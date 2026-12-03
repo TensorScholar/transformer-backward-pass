@@ -1,0 +1,24 @@
+==========================================================================
+Section gate report -- chapters/17_FINAL_SYNTHESIS_v1.0.md
+==========================================================================
+PASS  G1    16 closed-set symbols registered, 67 chapter-specific; no reserved collision reintroduced
+PASS  G2    graph imported from tgd/ (22 modules); the chapter presents equations without reimplementing them
+PASS  G3    all 29 IDs carry a status: 28 implemented, 1 n/a, 0 pending (the gap is reported, not hidden)
+PASS  G4    10 merge entries, each summand named (contract A.3)
+HUMAN G5    probes present for 12 surprising quantities; WHETHER THE EXPLANATIONS ARE GOOD IS NOT MACHINE-CHECKABLE
+N/A   G6    no figure: every quantity here is an exact byte or MAC count, a measured latency on one machine, or a prefill/decode deviation -- and a latency plot across one configuration would imply a scaling claim the chapter does not make
+PASS  G7    28 assertions asserted, 0 mutation references, marker 'CH17_MODEL_VERIFY_PASSED' present
+PASS  G8    evidence labels used: ['IDENTITY', 'EMPIRICAL', 'NOT ESTABLISHED']
+PASS  G9    +/- is defined as sample standard deviation and seed counts are stated
+PASS  G10   falsifier stated
+PASS  G11   no sweep for any optimum: the chapter reports one configuration at one batch size on one machine, with no parameter varied and therefore nothing to bracket. Section 17.7 states the missing sweeps (batch, shapes, machines) as gaps rather than implying them
+PASS  G12   no figure exists, so no axis can be truncated; the latency table reports one wall-clock number with its machine, not a curve
+PASS  G13   explicit scope section present
+PASS  G14   6 exercises, 6 solutions, 1:1
+
+12 pass, 1 human-only, 1 n/a, 0 fail
+
+Reminder: a HUMAN gate is not a soft pass. Per blueprint section 3.6 these cannot be
+automated, and the most damaging defect in this project's history passed every
+automated check that existed at the time. This report does not certify G5 or G9.
+GATES PASSED  (1 human-only; not certified: G5)

@@ -1,0 +1,122 @@
+========================================================================
+Chapter 4 -- The Canonical Graph, Frozen
+torch 2.13.0  dtype torch.float64
+========================================================================
+
+[1] declared shapes match the live forward, at three scales
+  ok   Dims(B=1, T=4, V=7, d=4, H=1, d_h=4, d_ff=8, L=1)  loss=1.751053  ids=21  params=228
+  ok   Dims(B=1, T=4, V=7, d=8, H=2, d_h=4, d_ff=8, L=1)  loss=2.124556  ids=21  params=584
+  ok   Dims(B=16, T=24, V=32, d=48, H=4, d_h=12, d_ff=96, L=4)  loss=2.436134  ids=21  params=95,664
+  ok    every declared shape matches the live forward at all scales
+
+[2] merge register and deletion mutations (contract A.3, A.6)
+  21 shape-bearing IDs declared for Dims(B=1, T=4, V=7, d=4, H=1, d_h=4, d_ff=8, L=1)
+  10 merge entries, 9 deletion mutations registered
+  ok   X_ell          paths=2  summands=('X_bar_direct', 'X_bar_attn')
+  ok   R_ell          paths=2  summands=('X_bar', 'R_bar_ffn')
+  ok   N^(1)_ell      paths=3  summands=('N1_bar_Q', 'N1_bar_K', 'N1_bar_V')
+  ok   N^(2)_ell      paths=2  summands=('N2_bar_g', 'N2_bar_u')
+  ok   E              paths=0  summands=('E_bar_lookup',)
+  ok   E (tied)       paths=2  summands=('E_bar_lookup', 'W_out_bar^T')
+  ok   S^(h) rows     paths=0  summands=('s_bar row sum = 0',)
+  ok   norm gains     paths=0  summands=('g_bar sums over tokens',)
+  ok   MoE expert output paths=2  summands=('expert_a_contribution', 'expert_b_contribution')
+  ok   LoRA adapted output paths=2  summands=('frozen_weight_path', 'lora_adapter_path')
+  ok    9 deletion mutations registered (>=5 required by A.6)
+
+[3] invariants I1 / I2 / I3
+  ok    I2: masked attention probabilities are exactly zero, in every head
+        head 0: max |row sum of s_bar| = 4.857e-17, masked entries exactly zero = True
+        head 1: max |row sum of s_bar| = 1.110e-16, masked entries exactly zero = True
+  ok    I1: per-head legal-row sum is zero and masked s_bar is zero
+  ok    I2: a masked upstream adjoint A_bar is generally nonzero, so the projection must happen in the softmax VJP, not by fiat
+  ok    I3: with both transformed branches zeroed, X_bar == Xp_bar exactly
+  ok    I3: R_bar == Xp_bar + R_ffn exactly
+  ok    I3: the attention branch's immediate adjoint equals R_bar
+
+[4] RoPE: exact inverse, and the d_h scale factor (contract C2)
+  ok    Dims(B=1, T=4, V=7, d=4, H=1, d_h=4, d_ff=8, L=1)  round-trip err 1.11e-16, ||q||=2.9584701786 ||R q||=2.9584701786
+  ok    Dims(B=1, T=4, V=7, d=8, H=2, d_h=4, d_ff=8, L=1)  round-trip err 1.11e-16, ||q||=3.4357717645 ||R q||=3.4357717645
+  ok    Dims(B=16, T=24, V=32, d=48, H=4, d_h=12, d_ff=96, L=4)  round-trip err 4.44e-16, ||q||=16.6360715066 ||R q||=16.6360715066
+  ok    forward (x R^T) and reverse (y R) are different expressions, as specified
+  ok    C2: at H=2, d_h=4 != d=8, so the two scale factors differ
+  ok    C2: 1/sqrt(d_h)=0.500000 != 1/sqrt(d)=0.353553
+  ok    rope refuses an odd d_h (would silently corrupt the last slot)
+
+[5] cost model: analytic Phi/Psi from the shape ledger
+  Dims(B=1, T=4, V=7, d=4, H=1, d_h=4, d_ff=8, L=1)
+    Phi forward = 2,188   Phi backward ~ 4,376   Psi activation = 1,072 B
+    iota (block matmuls) =     1.71 FLOP/B    iota (T x T term alone) =     4.00 FLOP/B
+  ok    cost report is positive and well-formed at Dims(B=1, T=4, V=7, d=4, H=1, d_h=4, d_ff=8, L=1)
+  Dims(B=16, T=24, V=32, d=48, H=4, d_h=12, d_ff=96, L=4)
+    Phi forward = 80,093,184   Phi backward ~ 160,186,368   Psi activation = 4,546,560 B
+    iota (block matmuls) =    17.60 FLOP/B    iota (T x T term alone) =    12.00 FLOP/B
+  ok    cost report is positive and well-formed at Dims(B=16, T=24, V=32, d=48, H=4, d_h=12, d_ff=96, L=4)
+
+  exact identity: iota(T x T term) == 4 * d_h / element_bytes, independent of T
+    Dims(B=1, T=4, V=7, d=4, H=1, d_h=4, d_ff=8, L=1)              iota=  4.000  4*d_h/e=  4.000
+  ok    iota of the T x T term equals 4*d_h/e = 4 at Dims(B=1, T=4, V=7, d=4, H=1, d_h=4, d_ff=8, L=1)
+    Dims(B=1, T=4, V=7, d=4, H=1, d_h=4, d_ff=8, L=1) @ 2B activations iota=  8.000  4*d_h/e=  8.000
+  ok    iota of the T x T term equals 4*d_h/e = 8 at Dims(B=1, T=4, V=7, d=4, H=1, d_h=4, d_ff=8, L=1) @ 2B activations
+    Dims(B=1, T=4, V=7, d=8, H=2, d_h=4, d_ff=8, L=1)              iota=  4.000  4*d_h/e=  4.000
+  ok    iota of the T x T term equals 4*d_h/e = 4 at Dims(B=1, T=4, V=7, d=8, H=2, d_h=4, d_ff=8, L=1)
+    Dims(B=1, T=4, V=7, d=8, H=2, d_h=4, d_ff=8, L=1) @ 2B activations iota=  8.000  4*d_h/e=  8.000
+  ok    iota of the T x T term equals 4*d_h/e = 8 at Dims(B=1, T=4, V=7, d=8, H=2, d_h=4, d_ff=8, L=1) @ 2B activations
+    Dims(B=16, T=24, V=32, d=48, H=4, d_h=12, d_ff=96, L=4)        iota= 12.000  4*d_h/e= 12.000
+  ok    iota of the T x T term equals 4*d_h/e = 12 at Dims(B=16, T=24, V=32, d=48, H=4, d_h=12, d_ff=96, L=4)
+    Dims(B=16, T=24, V=32, d=48, H=4, d_h=12, d_ff=96, L=4) @ 2B activations iota= 24.000  4*d_h/e= 24.000
+  ok    iota of the T x T term equals 4*d_h/e = 24 at Dims(B=16, T=24, V=32, d=48, H=4, d_h=12, d_ff=96, L=4) @ 2B activations
+
+  attention share of block Phi, as T grows at fixed d, d_ff, H, V
+    T=   64  attention share of block Phi = 21.05%
+    T=  128  attention share of block Phi = 34.78%
+    T=  256  attention share of block Phi = 51.61%
+    T=  512  attention share of block Phi = 68.09%
+    T= 1024  attention share of block Phi = 81.01%
+    T= 2048  attention share of block Phi = 89.51%
+  ok    the attention share of block Phi increases monotonically with T
+  ok    at T=2048 attention is the majority of block work (89.5%), so the quadratic term dominates long contexts
+
+  prefill vs decode: quadratic cost, linear cache
+    prefill attention Phi, T 64 -> 128: x4.0 (quadratic)
+    KV cache bytes, T_kv 1024 -> 2048: x2.0 (linear)
+  ok    prefill attention cost is exactly quadratic in T (x4.0)
+  ok    the KV cache grows exactly linearly in T_kv (x2.0)
+
+  per-phase breakdown (Chapter 7's training model, per block):
+    embedding lookup                           Phi=             0  (  0.0%)  Psi=           0
+    block x L=4: dense projections             Phi=    28,311,552  ( 35.3%)  Psi=   4,423,680
+    block x L=4: T x T attention               Phi=     7,077,888  (  8.8%)  Psi=   4,423,680
+    block x L=4: feed-forward                  Phi=    42,467,328  ( 53.0%)  Psi=   4,423,680
+    normalization (both norms, all blocks)     Phi=       995,328  (  1.2%)  Psi=   4,423,680
+    final norm + vocabulary projection         Phi=     1,241,088  (  1.5%)  Psi=     122,880
+
+  KV cache at T_kv=1024: 6,291,456 B (= 2 * B * H * T_kv * d_h * 4)
+
+[6] adjoint completeness: forward-only IDs reported, not hidden
+  0 of 29 contract IDs are forward-only at this revision
+    (none: the reverse was ported into tgd/reverse.py and verified by ch06_reverse_verify.py)
+  ok    the checker enumerates backward status for every contract ID
+  ok    status accounting is complete: 28 implemented, 1 n/a, 0 pending, 29 total
+  ok    the loss mask m is recorded as not-a-differentiated-tensor, not a gap
+  ok    a re-introduced pending ID would be reported (probed by re-running the same accounting over a sabotaged status map)
+
+[7] mutation control: the shape checker must be able to fail
+  ok    baseline shape ledger passes
+  ok    a corrupted attention shape is detected by the checker
+        detected: ID 9 (A^(h)): live shape (1, 4, 5) != declared (1, 1, 4, 4)
+  ok    dropping the head axis from a per-head ID is detected
+        detected: ID 6 (Q^(h), K^(h), V^(h)): live shape (1, 4, 4) != declared (1, 1, 4, 4)
+  ok    a wrong-shaped parameter is detected
+        detected: parameter W_Q: empty, but the registry requires at least one occurrence
+        detected: parameter W_Q: 0 occurrences, expected 1
+        detected: parameter count 212 != analytic 228
+  ok    an empty parameter entry is reported, not indexed into
+        detected: parameter W_Q: empty, but the registry requires at least one occurrence
+        detected: parameter W_Q: 0 occurrences, expected 1
+        detected: parameter count 212 != analytic 228
+  ok    shape ledger figure is generated from the validated shapes
+
+========================================================================
+CH04_GRAPH_LEDGER_PASSED
+========================================================================

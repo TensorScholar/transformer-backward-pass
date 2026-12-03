@@ -1,0 +1,51 @@
+==========================================================================
+Chapter 3 -- From Scalars to Tensors
+torch 2.13.0   dtype torch.float64
+==========================================================================
+
+[1] elementwise: the adjoint is elementwise, at any rank
+  ok    rank 1 shape (5,): rel 0.00e+00
+  ok    rank 2 shape (4, 3): rel 0.00e+00
+  ok    rank 3 shape (2, 3, 4): rel 0.00e+00
+  ok    rank 4 shape (2, 2, 3, 3): rel 0.00e+00
+  ok    a Jacobian would be 2^n_dim entries per element; this rule has none, and is exact at rank 4
+
+[2] broadcast: the reverse is a SUM over the broadcast axes
+  ok    target (3, 4) <- source (4,): shape (3, 4) rel 0.00e+00
+  ok    target (3, 4) <- source (3, 1): shape (3, 4) rel 0.00e+00
+  ok    target (3, 4) <- source (1,): shape (3, 4) rel 0.00e+00
+  ok    target (3, 1) <- source (1, 4): shape (3, 1) rel 0.00e+00
+  ok    target (2, 3, 4) <- source (4,): shape (2, 3, 4) rel 0.00e+00
+
+[2b] two wrong ways to reverse a broadcast, both shape-correct
+  ok    multiply then sum is right
+  ok    double_multiply: wrong (rel 6.631e-01) yet the shape is correct (3, 4) -- a shape check cannot see it
+  ok    reduce_wrong_operand: wrong (rel 6.987e-01) yet the shape is correct (3, 4) -- a shape check cannot see it
+
+[3] fan-in: a tensor consumed twice must SUM its two contributions
+  ok    the two paths add to the autograd gradient (8.58e-17)
+  ok    EITHER path alone is wrong (2.929e-01) -- which is the failure mode, not a rounding difference
+  ok    the other path alone is wrong too (4.910e-01)
+
+[4] fan-out: one upstream adjoint reaches every consumer unchanged
+  ok    each consumer receives the same upstream adjoint; the merge happens on the way back, not on the way forward
+
+[5] rank-3: the transpose is a per-item contraction, not one op
+  ok    dL/dQ[b] = S_bar[b] K[b]/sqrt(d_h), per batch item (7.02e-17)
+  ok    transposing the wrong operand keeps the shape (4, 5, 3) == (4, 5, 3)
+  ok    and is wrong by a factor of ~2 in magnitude (rel 5.617e-01) -- undetectable by shape
+  ok    a blanket transpose of the whole rank-3 tensor gives shape (4, 3, 5) != (4, 5, 3), so THAT error is caught by a shape check -- not all rank-3 mistakes are silent
+
+[6] the Jacobian is never formed, and the script shows why not
+  ok    J^T ybar equals the elementwise rule, for a 40x40 Jacobian
+  ok    the Jacobian is 40x40 = 1600 entries for an operation whose adjoint rule is one multiply; at the vocabulary scale of a real model it is not formable
+  ok    for Y = X*X the Jacobian is diag(2X): it depends on X, so it cannot be a constant table, which is the structural reason to avoid it
+
+[7] central finite differences on the tensor rules
+  ok    fan-in at X(0, 0): best-epsilon FD rel 3.473e-14 vs the summed analytic value
+  ok    fan-in at X(1, 3): best-epsilon FD rel 1.446e-12 vs the summed analytic value
+  ok    fan-in at X(2, 2): best-epsilon FD rel 8.429e-13 vs the summed analytic value
+
+==========================================================================
+CH03_TENSOR_CHAIN_PASSED
+==========================================================================
