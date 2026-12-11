@@ -1,0 +1,10 @@
+Experiment B2 — paired depth / fixed-prefix gradient traces
+Same seed => same embedding, common prefix blocks, final norm, output head, and batch.
+depth         dL/dX0 rms      dL/dL0out rms  global param grad     last resid rms
+    1 2.762963e-03±8.78e-05 2.290331e-03±6.20e-05 1.377449±0.047539 0.022781±0.000449
+    2 2.988435e-03±1.40e-04 2.278745e-03±7.94e-05 1.552248±0.076591 0.026141±0.000574
+    4 3.773510e-03±2.42e-04 2.580575e-03±1.47e-04 1.937304±0.107198 0.033364±0.001043
+    8 4.727451e-03±7.35e-04 3.010006e-03±3.86e-04 2.329998±0.238819 0.048604±0.002515
+   12 5.097786e-03±5.59e-04 3.313057e-03±3.29e-04 2.526939±0.199817 0.059701±0.003590
+ch07_depth_residual_results_v1.2.csv
+CH07_DEPTH_RESIDUAL_COMPLETED  (quantitative claims checked by ch07_experiment_checks.py)

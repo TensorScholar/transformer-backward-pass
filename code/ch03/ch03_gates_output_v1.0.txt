@@ -1,0 +1,14 @@
+==========================================================================
+Public companion gate report -- Chapter 3 -- tensor chain rule and fan-in
+==========================================================================
+PASS  G1    verification source present: code/ch03/ch03_tensor_chain.py
+PASS  G2    captured output present with marker 'CH03_TENSOR_CHAIN_PASSED'
+PASS  G3    27 successful checks captured
+N/A   G4    chapter harness is self-contained
+N/A   G5    chapter owns no vector figure
+N/A   G6    chapter owns no CSV fixture
+PASS  G7    no machine-local or private-layout strings found
+
+4 pass, 3 n/a, 0 fail
+
+Chapter 3 -- tensor chain rule and fan-in: PUBLIC COMPANION GATES PASSED

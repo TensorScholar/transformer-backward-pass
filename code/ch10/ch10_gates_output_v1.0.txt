@@ -1,0 +1,14 @@
+==========================================================================
+Public companion gate report -- Chapter 10 -- floating-point precision and numerics
+==========================================================================
+PASS  G1    verification source present: code/ch10/ch10_numerics_verify.py
+PASS  G2    captured output present with marker 'CH10_NUMERICS_VERIFY_PASSED'
+PASS  G3    36 successful checks captured
+PASS  G4    1 shared module(s) present: numerics.py
+N/A   G5    chapter owns no vector figure
+N/A   G6    chapter owns no CSV fixture
+PASS  G7    no machine-local or private-layout strings found
+
+5 pass, 2 n/a, 0 fail
+
+Chapter 10 -- floating-point precision and numerics: PUBLIC COMPANION GATES PASSED

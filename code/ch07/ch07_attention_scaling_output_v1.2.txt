@@ -1,0 +1,13 @@
+Experiment A — attention scaling at initialization
+T=32, Q/K iid N(0,1), 12 paired seeds, causal mask
+
+  d_h    variant          score_std       norm_entropy           grad_rms         mean_max_p
+   16     scaled 1.02452±0.03894 0.84166±0.01785 0.07904±0.00795 0.28470±0.01829
+   16   unscaled 4.09808±0.15577 0.32641±0.03318 0.07369±0.01291 0.69842±0.02598
+   64     scaled 0.99927±0.03834 0.84390±0.01992 0.07617±0.00784 0.28586±0.01967
+   64   unscaled 7.99417±0.30671 0.15135±0.02703 0.05559±0.01355 0.84783±0.03145
+  256     scaled 0.99388±0.02460 0.85113±0.01511 0.07793±0.00832 0.28429±0.01892
+  256   unscaled 15.90207±0.39360 0.07150±0.02815 0.04345±0.01462 0.92745±0.02778
+
+Wrote ch07_attention_scaling_results.csv
+CH07_ATTENTION_SCALING_COMPLETED  (quantitative claims checked by ch07_experiment_checks.py)

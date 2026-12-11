@@ -1,0 +1,73 @@
+==========================================================================
+Chapter 8 -- the optimizer, verified
+torch 2.13.0
+harness hyperparameters: betas=(0.9, 0.95)  eps=1e-08  weight_decay=0.01
+==========================================================================
+
+[1] explicit AdamW == torch.optim.AdamW, elementwise
+  ok    lr=0.001: 12 steps, max abs parameter difference 8.94e-08 (relative, float32)
+  ok    lr=0.002: 12 steps, max abs parameter difference 2.09e-07 (relative, float32)
+  ok    lr=0.006: 12 steps, max abs parameter difference 2.38e-07 (relative, float32)
+
+[1b] equivalence with global clipping at threshold 2.5
+  ok    8 clipped steps, max abs parameter difference 1.79e-07 (relative, float32)
+
+[2] step-0 scale invariance (the identity of section 8.2)
+    replacing g_0 by c*g_0 must leave ||m_hat/(sqrt(v_hat)+eps)|| fixed
+           c      ||ratio||     rel dev from c=1
+        0.01   7.9999861717             0.00e+00
+         0.1   7.9999985695             1.55e-06
+        0.25   7.9999995232             1.67e-06
+         0.5   8.0000000000             1.73e-06
+           1   8.0000000000             1.73e-06
+           2   8.0000000000             1.73e-06
+           4   8.0000000000             1.73e-06
+         100   8.0000000000             1.73e-06
+  ok    ratio norm constant to 1.73e-06 across a 10,000x gradient range
+  ok    ratio elementwise equals sign(g_0) to 2.38e-07 (float32 precision)
+
+[3] at a later step the same invariance is broken
+    history at a CONSISTENT scale 1; only the FINAL gradient is scaled
+        k        c=0.1          c=1         c=10    max dev
+        1     7.999996     8.000000     8.000000   5.36e-07
+        2     6.000923     8.000000     6.378624   2.50e-01
+        5     7.062083     8.000000     5.348014   3.31e-01
+       20     7.474508     8.000000     5.486049   3.14e-01
+      100     7.468297     8.000001     6.216090   2.23e-01
+  ok    k=1: invariance holds (max dev 5.36e-07)
+  ok    k=100: invariance is BROKEN by accumulated state (max dev 2.23e-01)
+  ok    the break is immediate: k=1 5.4e-07 -> k=2 2.5e-01
+  ok    and it stays broken far into training (k=5 3.3e-01, k=100 2.2e-01)
+  ok    the asymmetry SATURATES rather than growing without bound (2.5e-01 -> 3.3e-01 -> 2.2e-01); beta_2 = 0.95 gives an effective memory of ~20 steps, past which v_k stops changing appreciably
+
+[4] a gradient spike at a late step, against a consistent gradient
+    consistent signal (100 steps at scale s):
+      s=1    ||ratio||=  8.000001
+      s=10   ||ratio||=  7.999999
+      s=100  ||ratio||=  8.000000
+    single spike at step 100, after 99 steps at scale 1:
+      s=1    ||ratio||=  8.000001
+      s=10   ||ratio||=  6.216090
+      s=100  ||ratio||=  3.884569
+    spike:      8.000001 -> 3.884569 = x0.486 for a 100x gradient
+    consistent: 8.000001 -> 8.000000 = x1.000 for a 100x gradient
+  ok    a 100x spike moves the parameter 0.486x while a 100x consistent signal moves it 1.000x: the spike is discounted to roughly half, not annihilated, because m_k still absorbs (1-beta_1)=0.1 of the new gradient
+
+[5] epsilon as an upper bound on the per-parameter step
+    |delta_i| = lr*|m_hat_i| / (sqrt(v_hat_i) + eps) <= lr*|m_hat_i|/eps
+    with ||g|| = 4.692e-06 and eps=1e-08:
+      eps/sqrt(v_hat+eps) reaches 0.386504
+      ||update|| = 7.673660e-03
+  ok    epsilon contributes a measurable share of the denominator (3.87e-01)
+  ok    the per-parameter step obeys lr*|m_hat|/eps on every coordinate
+
+[6] per-group vs global rescaling, with accumulated state
+      0 history step(s): group2/group1 step ratio = 1.000000
+  ok    at step 0 a per-group rescale changes nothing (1.000000): each group has its own zero state and is independently scale-invariant
+      1 history step(s): group2/group1 step ratio = 1.333128
+     20 history step(s): group2/group1 step ratio = 1.069853
+  ok    with 20 steps of history the SAME rescale moves the groups differently (ratio 1.069853, i.e. group 1's step is damped relative to group 2's) -- a global rescale could never do this, which is the precise sense in which per-group clipping escapes the invariance global clipping preserves
+
+==========================================================================
+CH08_OPTIMIZER_VERIFY_PASSED
+==========================================================================

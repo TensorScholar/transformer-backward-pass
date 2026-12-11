@@ -1,0 +1,51 @@
+torch=2.13.0
+loss=2.340928875134
+manual vs autograd relative errors
+  E     3.576e-16
+  g1    9.056e-17
+  W_Q   9.886e-16
+  W_K   4.147e-16
+  W_V   1.281e-16
+  W_O   1.637e-16
+  g2    9.131e-17
+  W_g   8.803e-17
+  W_u   1.496e-16
+  W_d   1.239e-16
+  gf    7.109e-17
+  W_out 3.620e-17
+  ok    manual gradients match autograd (worst 9.886e-16)
+head 0: max |row sum of bar s| = 1.735e-17; masked probability and masked score adjoint exactly zero
+  ok    masked-softmax row sums vanish (max 1.735e-17)
+finite-difference checks
+  E    (2, 3)    analytic=+1.47608871e-01 best_rel=2.528e-09
+  g1   (2,)      analytic=-4.97496073e-02 best_rel=7.702e-11
+  W_Q  (0, 0)    analytic=+7.38356599e-04 best_rel=5.726e-10
+  W_K  (1, 2)    analytic=+4.47537560e-03 best_rel=1.512e-10
+  W_V  (2, 0)    analytic=-1.69141902e-01 best_rel=8.832e-12
+  W_O  (0, 3)    analytic=-1.19989187e-01 best_rel=4.097e-11
+  g2   (3,)      analytic=-1.61944422e-04 best_rel=4.023e-09
+  W_g  (1, 1)    analytic=+3.39047439e-03 best_rel=4.319e-10
+  W_u  (2, 3)    analytic=-9.82795519e-03 best_rel=1.881e-10
+  W_d  (0, 2)    analytic=+1.24356017e-02 best_rel=4.474e-11
+  gf   (0,)      analytic=+1.34933810e-01 best_rel=1.343e-11
+  W_out(1, 0)    analytic=+1.76416233e-01 best_rel=8.790e-12
+  ok    finite differences match analytic gradients (worst 4.023e-09)
+mutation controls (each must fail loudly)
+  drop_v_merge                     worst=9.908e-01
+  ok    mutation detected: drop_v_merge
+  drop_first_residual_identity     worst=5.514e-01
+  ok    mutation detected: drop_first_residual_identity
+  drop_second_residual_identity    worst=9.968e-01
+  ok    mutation detected: drop_second_residual_identity
+reduced-precision adversarial conditioning (fp32 and fp16)
+  rmsnorm torch.float32    outliers: dX 1.931e-08  dG 0.000e+00
+  rmsnorm torch.float32    cond~1e6: dX 1.362e-08
+  ok    torch.float32 rmsnorm conditioning within tolerance
+  rmsnorm torch.float16    outliers: dX 0.000e+00  dG 0.000e+00
+  rmsnorm torch.float16    cond~1e6: dX 1.897e-06
+  ok    torch.float16 rmsnorm conditioning within tolerance
+chunked cross-entropy VJP (ce_backward_chunked vs dense)
+  Nf_bar bitwise-identical at aligned chunks (8/16/64); misaligned chunk within fp64 GEMM-blocking rounding; W_out_bar within 0.0e+00; dense peak = 4x [B,T,V]
+  ok    chunked cross-entropy VJP matches dense
+worst=9.886e-16  worst_fd=4.023e-09
+ALL_CHECKS_PASSED

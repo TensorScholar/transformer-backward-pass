@@ -1,0 +1,14 @@
+==========================================================================
+Public companion gate report -- Chapter 17 -- integrated decoder and final synthesis
+==========================================================================
+PASS  G1    verification source present: code/ch17/ch17_model_verify.py
+PASS  G2    captured output present with marker 'CH17_MODEL_VERIFY_PASSED'
+PASS  G3    34 successful checks captured
+PASS  G4    2 shared module(s) present: loss.py, model.py
+N/A   G5    chapter owns no vector figure
+N/A   G6    chapter owns no CSV fixture
+PASS  G7    no machine-local or private-layout strings found
+
+5 pass, 2 n/a, 0 fail
+
+Chapter 17 -- integrated decoder and final synthesis: PUBLIC COMPANION GATES PASSED

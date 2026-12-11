@@ -1,0 +1,14 @@
+==========================================================================
+Public companion gate report -- Chapter 2 -- matrix vector-Jacobian products
+==========================================================================
+PASS  G1    verification source present: code/ch02/ch02_vjp_bridge.py
+PASS  G2    captured output present with marker 'CH02_VJP_BRIDGE_PASSED'
+PASS  G3    23 successful checks captured
+N/A   G4    chapter harness is self-contained
+N/A   G5    chapter owns no vector figure
+N/A   G6    chapter owns no CSV fixture
+PASS  G7    no machine-local or private-layout strings found
+
+4 pass, 3 n/a, 0 fail
+
+Chapter 2 -- matrix vector-Jacobian products: PUBLIC COMPANION GATES PASSED

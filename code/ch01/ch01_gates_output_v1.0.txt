@@ -1,0 +1,14 @@
+==========================================================================
+Public companion gate report -- Chapter 1 -- canonical forward and memory accounting
+==========================================================================
+PASS  G1    verification source present: code/ch01/ch01_canonical_forward.py
+PASS  G2    captured output present with marker 'CH01_CANONICAL_FORWARD_PASSED'
+PASS  G3    57 successful checks captured
+PASS  G4    3 shared module(s) present: costs.py, graph.py, rmsnorm.py
+PASS  G5    2 figure(s) and 1 generator(s) present
+N/A   G6    chapter owns no CSV fixture
+PASS  G7    no machine-local or private-layout strings found
+
+6 pass, 1 n/a, 0 fail
+
+Chapter 1 -- canonical forward and memory accounting: PUBLIC COMPANION GATES PASSED

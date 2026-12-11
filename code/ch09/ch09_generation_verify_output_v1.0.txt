@@ -1,0 +1,72 @@
+==========================================================================
+Chapter 9 -- generation, the KV cache, and the memory wall
+torch 2.13.0   device=mps   threads=4
+==========================================================================
+
+[1] naive == cached, logits compared at EVERY step
+  ok    Dims(B=1, T=8, V=64, d=32, H=4, d_h=8, d_ff=64, L=2): max |logit difference| over 12 steps = 2.384e-07 (relative 3.989e-07) < 1e-5
+  ok    Dims(B=1, T=8, V=64, d=32, H=4, d_h=8, d_ff=64, L=2): emitted token sequences are identical
+  ok    Dims(B=1, T=8, V=97, d=32, H=2, d_h=16, d_ff=32, L=3): max |logit difference| over 12 steps = 1.788e-07 (relative 2.474e-07) < 1e-5
+  ok    Dims(B=1, T=8, V=97, d=32, H=2, d_h=16, d_ff=32, L=3): emitted token sequences are identical
+
+[2] arithmetic intensity: FLOPs per byte of memory read
+    prefill  T=512 : Phi=2.6294e+10  bytes=8.8021e+07  AI=  298.73 FLOP/B
+    decode   k=512 : Phi=5.1356e+07  bytes=1.0480e+08  AI=    0.49 FLOP/B
+  ok    prefill intensity exceeds decode by 610x at the same context
+
+[3] decode intensity does NOT depend on context length
+    cached k=     1 : AI=   0.488 FLOP/B
+    cached k=    64 : AI=   0.488 FLOP/B
+    cached k=   512 : AI=   0.490 FLOP/B
+    cached k=  4096 : AI=   0.495 FLOP/B
+    cached k= 32768 : AI=   0.499 FLOP/B
+  ok    decode AI stays within 35% of its k=1 value (0.49) across a 32,768x range of context
+  ok    and at k=1 it equals the closed form 2*d*d/(4*d*d) = 0.500 FLOP/B: a rank-1 update of a float32 weight matrix is exactly 0.5 FLOP per byte
+
+[4] decode AI is independent of H, because H*d_h = d exactly
+    H=  1  d_h= 512  AI=   0.490 FLOP/B
+    H=  2  d_h= 256  AI=   0.490 FLOP/B
+    H=  4  d_h= 128  AI=   0.490 FLOP/B
+    H=  8  d_h=  64  AI=   0.490 FLOP/B
+    H= 16  d_h=  32  AI=   0.490 FLOP/B
+  ok    all five head counts give the same decode intensity (spread 0.00e+00) -- the score term sums H*d_h*d = d*d
+
+[5] KV cache footprint: 2 * L * d * batch * seq * bytes
+    reference model: L=32 d=4096 H=32 d_h=128 V=128256
+    seq=   2048 bf16:     1.07 GB
+    seq=   8192 bf16:     4.29 GB
+    seq=  32768 bf16:    17.18 GB
+    seq= 131072 bf16:    68.72 GB
+    seq=   2048 fp32:     2.15 GB
+    seq=   8192 fp32:     8.59 GB
+    seq=  32768 fp32:    34.36 GB
+    seq= 131072 fp32:   137.44 GB
+  ok    the footprint is exactly linear in sequence length
+  ok    and matches the stated closed form 2 * L * d * batch * seq * bytes
+
+[6] measured latency, 50 new tokens, local hardware
+    model                                naive tok/s  cached tok/s  speedup   max dlogit
+    L=4 d=128 H=4 T_p=8                       441.79       1070.60     2.42x     1.19e-06
+  ok    L=4 d=128 H=4 T_p=8: naive and cached agree to 1.19e-06
+  ok    L=4 d=128 H=4 T_p=8: identical token sequences
+  ok    L=4 d=128 H=4 T_p=8: the cache is faster (2.42x)
+    L=6 d=256 H=8 T_p=8                       150.64        530.43     3.52x     3.70e-06
+  ok    L=6 d=256 H=8 T_p=8: naive and cached agree to 3.70e-06
+  ok    L=6 d=256 H=8 T_p=8: identical token sequences
+  ok    L=6 d=256 H=8 T_p=8: the cache is faster (3.52x)
+
+    scaling with context, d=256 L=6, 50 new tokens
+      prompt=  8 : naive   148.04 tok/s   cached   561.82 tok/s   speedup   3.79x
+      prompt= 32 : naive   128.29 tok/s   cached   550.31 tok/s   speedup   4.29x
+      prompt= 64 : naive   112.22 tok/s   cached   530.95 tok/s   speedup   4.73x
+
+[7] is the ridge point above or below the decode intensity?
+    accelerator                    peak    bandwidth  ridge FLOP/B
+    A100 80GB SXM fp16         312.0 TF/s      2039 GB/s         153.0
+    H100 SXM fp16 (spec)       989.0 TF/s      3350 GB/s         295.2
+    M2 Max fp16 (spec)          27.2 TF/s       400 GB/s          68.0
+  ok    decode intensity 0.49 FLOP/B is more than 100x below the ridge point of EVERY accelerator above; decode cannot be compute-bound on any of them
+
+==========================================================================
+CH09_GENERATION_VERIFY_PASSED
+==========================================================================

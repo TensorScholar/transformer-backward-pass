@@ -1,0 +1,142 @@
+==============================================================================
+Chapter 15 -- parameter-efficient fine-tuning: LoRA
+W_eff = W + W_down W_up,  W_down: (d_in, r),  W_up: (r, d_out).
+Factors are NOT named A and B: contract section 7 reserves A for the
+attention matrix and B for the batch dimension.
+==============================================================================
+
+[1] the exact byte counts, 4096 x 4096, float32
+    r = 8
+      variant     elements      weights        grads     adam m+v
+      full      16,781,312     64.02 MiB  64.0156 MiB 128.0312 MiB
+      lora          65,536      0.25 MiB   0.2500 MiB   0.5000 MiB
+      frozen base resident in BOTH: 64.00 MiB
+      TOTAL   full 256.05 MiB   lora 65.00 MiB   -> 3.94x
+      ratios: params 256.06x, grads 256.06x, adam 256.06x  (bias frozen under LoRA, so all three coincide)
+  ok    r=8: Adam state is exactly TWO moments (m and v), 128.03 MiB = 2 x grads 64.02 MiB -- reporting only m would understate the saving by half
+  ok    r=8: weights-only compression is exactly d/2r = 256x
+  ok    r=8: LoRA's total footprint is still dominated by the FROZEN weights (64.00 of 65.00 MiB) -- PEFT does not shrink the model, only its trainable part
+  ok    r=8: total saving 3.94x is far below the parameter ratio 256x, and conflating them overstates the benefit
+  ok    r=8: the two ratios agree to 0.024% (256.0625x with the full variant's bias, 256x weights-only) -- the only difference is the full variant's bias, since LoRA's is frozen
+    r = 64
+      variant     elements      weights        grads     adam m+v
+      full      16,781,312     64.02 MiB  64.0156 MiB 128.0312 MiB
+      lora         524,288      2.00 MiB   2.0000 MiB   4.0000 MiB
+      frozen base resident in BOTH: 64.00 MiB
+      TOTAL   full 256.05 MiB   lora 72.00 MiB   -> 3.56x
+      ratios: params 32.01x, grads 32.01x, adam 32.01x  (bias frozen under LoRA, so all three coincide)
+  ok    r=64: Adam state is exactly TWO moments (m and v), 128.03 MiB = 2 x grads 64.02 MiB -- reporting only m would understate the saving by half
+  ok    r=64: weights-only compression is exactly d/2r = 32x
+  ok    r=64: LoRA's total footprint is still dominated by the FROZEN weights (64.00 of 72.00 MiB) -- PEFT does not shrink the model, only its trainable part
+  ok    r=64: total saving 3.56x is far below the parameter ratio 32x, and conflating them overstates the benefit
+  ok    r=64: the two ratios agree to 0.024% (32.0078x with the full variant's bias, 32x weights-only) -- the only difference is the full variant's bias, since LoRA's is frozen
+
+[2] forward equivalence:  x(W + AB)  vs  xW + (xA)B
+    d_in=512 d_out=512 r=8 batch=16
+      max abs diff 7.629395e-05   rms 1.251508e-05   output scale 78.5659
+      = 16.3 ULPs of the output scale;  roundoff budget 2.435e-03 is 32x larger
+      bitwise identical: False  (min |output| = 9.54e-06)
+  ok    d_in=512 r=8: max diff is inside the rounding budget (32x margin)
+  ok    d_in=512 r=8: the two evaluations are NOT bitwise equal, as they cannot be -- associativity is a theorem about reals
+  ok    d_in=512 r=8: they agree to 16.3 ULPs of the output scale
+    d_in=4096 d_out=4096 r=8 batch=32
+      max abs diff 8.850098e-04   rms 9.919478e-05   output scale 382.7525
+      = 38.8 ULPs of the output scale;  roundoff budget 9.365e-02 is 106x larger
+      bitwise identical: False  (min |output| = 4.65e-04)
+  ok    d_in=4096 r=8: max diff is inside the rounding budget (106x margin)
+  ok    d_in=4096 r=8: the two evaluations are NOT bitwise equal, as they cannot be -- associativity is a theorem about reals
+  ok    d_in=4096 r=8: they agree to 38.8 ULPs of the output scale
+    d_in=4096 d_out=4096 r=64 batch=32
+      max abs diff 7.171631e-04   rms 1.034491e-04   output scale 294.8532
+      = 40.8 ULPs of the output scale;  roundoff budget 7.313e-02 is 102x larger
+      bitwise identical: False  (min |output| = 6.09e-05)
+  ok    d_in=4096 r=64: max diff is inside the rounding budget (102x margin)
+  ok    d_in=4096 r=64: the two evaluations are NOT bitwise equal, as they cannot be -- associativity is a theorem about reals
+  ok    d_in=4096 r=64: they agree to 40.8 ULPs of the output scale
+    d_in=1024 d_out=768 r=1 batch=8
+      max abs diff 1.831055e-04   rms 1.677341e-05   output scale 163.6108
+      = 18.8 ULPs of the output scale;  roundoff budget 9.996e-03 is 55x larger
+      bitwise identical: False  (min |output| = 3.83e-03)
+  ok    d_in=1024 r=1: max diff is inside the rounding budget (55x margin)
+  ok    d_in=1024 r=1: the two evaluations are NOT bitwise equal, as they cannot be -- associativity is a theorem about reals
+  ok    d_in=1024 r=1: they agree to 18.8 ULPs of the output scale
+
+[3] the merge is exact
+    zero-init identity exact: True (max diff 0.0e+00)
+    merge vs unmerged output: max diff 0.0e+00
+    merged W == W + delta, bitwise: True
+    merged layer carries no adapter: True
+  ok    at init the adapted layer EQUALS the frozen layer exactly (W_up = 0), so the adapter cannot perturb the pretrained model before step 1
+  ok    at r=8 with W_up = 0 the merge is exact to 0.0e+00
+  ok    the merged weight is bitwise W + W_down W_up
+  ok    the merged layer is a plain frozen dense layer with no adapter
+  ok    the frozen base receives NO gradient -- the entire source of the saving
+  ok    and requires_grad is False on the base, so no optimizer state exists
+  ok    the base weights are byte-identical after a training step
+  ok    while the adapter has become nonzero, so training did something
+  ok    r > min(d_in, d_out) is REFUSED rather than silently producing a factorisation larger than the matrix it replaces
+
+[4] FLOP overhead and the cost of merging
+    r = 8: base 16,777,216 MACs/token, adapter adds 65,536 = 0.3906%
+      merge costs 134,217,728 MACs ONCE, amortised after exactly 8 tokens of inference
+  ok    r=8: overhead is exactly r(d_in+d_out)/(d_in d_out) = 0.3906%
+  ok    r=8: the merge pays for itself after exactly r = 8 tokens
+  ok    r=8: merged inference costs the SAME MACs as the base model -- that is the whole of 'zero inference latency overhead'
+    r = 64: base 16,777,216 MACs/token, adapter adds 524,288 = 3.1250%
+      merge costs 1,073,741,824 MACs ONCE, amortised after exactly 64 tokens of inference
+  ok    r=64: overhead is exactly r(d_in+d_out)/(d_in d_out) = 3.1250%
+  ok    r=64: the merge pays for itself after exactly r = 64 tokens
+  ok    r=64: merged inference costs the SAME MACs as the base model -- that is the whole of 'zero inference latency overhead'
+
+[5] ten real backward passes, 4096 x 4096, r = 8
+    full  trainable 16,781,312  grads  64.0156 MiB  adam 128.0312 MiB  persistent  256.06 MiB
+          loss 1.985845 -> 0.291277  decreased=True  grads finite=True
+    lora  trainable     65,536  grads   0.2500 MiB  adam   0.5000 MiB  persistent   65.00 MiB
+          loss 1.985845 -> 1.072889  decreased=True  grads finite=True
+    optimizer state saved: 133,726,208 B = 127.5312 MiB
+    optimizer-state saving ratio: 256.1x
+    gradient saving ratio:        256.1x
+    trainable-parameter ratio:    256.1x
+  ok    both runs start from the SAME loss (1.985845089) -- the zero-init identity, observed through a real training run
+  ok    both runs reduce the loss over 10 steps, so both are actually training
+  ok    all gradient norms are finite in both runs
+  ok    optimizer state falls 256x (128.03 MiB -> 0.5000 MiB)
+  ok    and the honest cost: LoRA ends HIGHER (1.0729 vs 0.2913) because 65,536 trainable parameters fit the target more slowly than 16.8M -- capacity, not a bug
+
+[6] what rank r physically is
+        r   adapter elements    of dense  compression    adam state
+        1              8,192  0.048828%      2048.0x    0.0625 MiB
+        4             32,768  0.195312%       512.0x    0.2500 MiB
+        8             65,536  0.390625%       256.0x    0.5000 MiB
+       16            131,072  0.781250%       128.0x    1.0000 MiB
+       32            262,144  1.562500%        64.0x    2.0000 MiB
+       64            524,288  3.125000%        32.0x    4.0000 MiB
+      128          1,048,576  6.250000%        16.0x    8.0000 MiB
+      256          2,097,152 12.500000%         8.0x   16.0000 MiB
+  ok    adapter size is strictly increasing in r, as r(d_in+d_out) requires
+  ok    at r=1 the adapter has exactly 2*d = 8,192 elements -- two rank-one matrices, which is the minimum a non-trivial update needs
+  ok    and even r=256 is only 12.5% of dense, because r << d: the saving comes from r being small, not from r being tuned
+
+[7] a guard that must be able to FAIL
+  ok    the byte model predicts 4,096 adapter elements and the real layer has 4,096 -- accounting is checked against allocation, not trusted
+  ok    and likewise for the dense layer: model 65,792 vs actual 65,792
+  ok    the base bias AND weight are both frozen, so neither may appear in the trainable count -- the accounting bug this guard was written to catch (4,096 modelled vs 4,096 real at 256x256, r=8)
+  ok    the model now predicts exactly r(d_in+d_out) = 4,096, with the frozen bias excluded
+  ok    a real AdamW allocates 8,192 elements of state = 2 x 4,096 trainable, confirming the 2x moment factor
+
+[8] how much of this depends on the draw
+    8 seeds [0, 1, 2, 3, 4, 5, 6, 7]; equivalence probe at d_in=4096, training at 10 steps, batch 8
+    quantity                        mean        sd   rel sd                 range
+    ulps                          15.391     2.486  16.15%       [12.01, 18.243]
+    budget_margin                 34.629     5.982  17.27%      [28.506, 43.297]
+    full_final_loss              0.29075  0.002442   0.84%    [0.28771, 0.29406]
+    lora_final_loss               1.0194   0.04909   4.82%     [0.93573, 1.0828]
+    final_loss_ratio              3.5061    0.1651   4.71%       [3.235, 3.7575]
+  ok    the forward equivalence stays inside the rounding budget at ALL 8 seeds (margin 29x to 43x)
+  ok    and the ULP count stays under 100 at every seed (12.0-18.2), so the 16-41 range in 16.4 is a spread, not a lucky draw
+  ok    the two runs' step-1 losses are IDENTICAL at every seed -- the zero-init identity, which is exact and therefore has no error bar
+  ok    LoRA's higher step-10 loss holds at every seed (ratio 3.24-3.76), so it is capacity and not one unlucky draw
+
+==============================================================================
+CH15_LORA_VERIFY_PASSED
+==============================================================================

@@ -1,0 +1,102 @@
+========================================================================
+Chapter 1 -- Introduction and the Canonical Forward Baseline
+torch 2.13.0  numpy 2.3.4  dtype torch.float64  seeds=(11+d, 3, 5, 19, 42, 101, 77)
+========================================================================
+
+[1] canonical parameter registry and forward shape contract
+  ok    per_block_params formula holds for Dims(B=1, T=4, V=7, d=4, H=1, d_ff=8, n_layers=1, eps=1e-06, rope_base=10000.0): 168
+  ok    total params match registry & allocation for Dims(B=1, T=4, V=7, d=4, H=1, d_ff=8, n_layers=1, eps=1e-06, rope_base=10000.0): 228
+  ok    Dims(B=1, T=4, V=7, d=4, H=1, d_ff=8, n_layers=1, eps=1e-06, rope_base=10000.0): finite CE loss = 1.920013 (ln V = 1.945910)
+  ok    Dims(B=1, T=4, V=7, d=4, H=1, d_ff=8, n_layers=1, eps=1e-06, rope_base=10000.0): X_0 shape (1, 4, 4) matches ID 2
+  ok    Dims(B=1, T=4, V=7, d=4, H=1, d_ff=8, n_layers=1, eps=1e-06, rope_base=10000.0): S, A shapes (1, 1, 4, 4) match IDs 8 & 9
+  ok    Dims(B=1, T=4, V=7, d=4, H=1, d_ff=8, n_layers=1, eps=1e-06, rope_base=10000.0): logit tensor Z shape (1, 4, 7) matches ID 26
+  ok    Dims(B=1, T=4, V=7, d=4, H=1, d_ff=8, n_layers=1, eps=1e-06, rope_base=10000.0): minimal_cut=True releases non-boundary forward tensors
+  ok    per_block_params formula holds for Dims(B=1, T=4, V=7, d=8, H=2, d_ff=8, n_layers=1, eps=1e-06, rope_base=10000.0): 464
+  ok    total params match registry & allocation for Dims(B=1, T=4, V=7, d=8, H=2, d_ff=8, n_layers=1, eps=1e-06, rope_base=10000.0): 584
+  ok    Dims(B=1, T=4, V=7, d=8, H=2, d_ff=8, n_layers=1, eps=1e-06, rope_base=10000.0): finite CE loss = 1.912852 (ln V = 1.945910)
+  ok    Dims(B=1, T=4, V=7, d=8, H=2, d_ff=8, n_layers=1, eps=1e-06, rope_base=10000.0): X_0 shape (1, 4, 8) matches ID 2
+  ok    Dims(B=1, T=4, V=7, d=8, H=2, d_ff=8, n_layers=1, eps=1e-06, rope_base=10000.0): S, A shapes (2, 1, 4, 4) match IDs 8 & 9
+  ok    Dims(B=1, T=4, V=7, d=8, H=2, d_ff=8, n_layers=1, eps=1e-06, rope_base=10000.0): logit tensor Z shape (1, 4, 7) matches ID 26
+  ok    Dims(B=1, T=4, V=7, d=8, H=2, d_ff=8, n_layers=1, eps=1e-06, rope_base=10000.0): minimal_cut=True releases non-boundary forward tensors
+  ok    per_block_params formula holds for Dims(B=2, T=8, V=32, d=16, H=4, d_ff=32, n_layers=2, eps=1e-06, rope_base=10000.0): 2,592
+  ok    total params match registry & allocation for Dims(B=2, T=8, V=32, d=16, H=4, d_ff=32, n_layers=2, eps=1e-06, rope_base=10000.0): 6,224
+  ok    Dims(B=2, T=8, V=32, d=16, H=4, d_ff=32, n_layers=2, eps=1e-06, rope_base=10000.0): finite CE loss = 3.576738 (ln V = 3.465736)
+  ok    Dims(B=2, T=8, V=32, d=16, H=4, d_ff=32, n_layers=2, eps=1e-06, rope_base=10000.0): X_0 shape (2, 8, 16) matches ID 2
+  ok    Dims(B=2, T=8, V=32, d=16, H=4, d_ff=32, n_layers=2, eps=1e-06, rope_base=10000.0): S, A shapes (4, 2, 8, 8) match IDs 8 & 9
+  ok    Dims(B=2, T=8, V=32, d=16, H=4, d_ff=32, n_layers=2, eps=1e-06, rope_base=10000.0): logit tensor Z shape (2, 8, 32) matches ID 26
+  ok    Dims(B=2, T=8, V=32, d=16, H=4, d_ff=32, n_layers=2, eps=1e-06, rope_base=10000.0): minimal_cut=True releases non-boundary forward tensors
+  ok    per_block_params formula holds for Dims(B=16, T=24, V=32, d=48, H=4, d_ff=96, n_layers=4, eps=1e-06, rope_base=10000.0): 23,136
+  ok    total params match registry & allocation for Dims(B=16, T=24, V=32, d=48, H=4, d_ff=96, n_layers=4, eps=1e-06, rope_base=10000.0): 95,664
+  ok    Dims(B=16, T=24, V=32, d=48, H=4, d_ff=96, n_layers=4, eps=1e-06, rope_base=10000.0): finite CE loss = 3.628008 (ln V = 3.465736)
+  ok    Dims(B=16, T=24, V=32, d=48, H=4, d_ff=96, n_layers=4, eps=1e-06, rope_base=10000.0): X_0 shape (16, 24, 48) matches ID 2
+  ok    Dims(B=16, T=24, V=32, d=48, H=4, d_ff=96, n_layers=4, eps=1e-06, rope_base=10000.0): S, A shapes (4, 16, 24, 24) match IDs 8 & 9
+  ok    Dims(B=16, T=24, V=32, d=48, H=4, d_ff=96, n_layers=4, eps=1e-06, rope_base=10000.0): logit tensor Z shape (16, 24, 32) matches ID 26
+  ok    Dims(B=16, T=24, V=32, d=48, H=4, d_ff=96, n_layers=4, eps=1e-06, rope_base=10000.0): minimal_cut=True releases non-boundary forward tensors
+
+[2] causal invariance, Pre-RMSNorm scaling, and head-dim normalization
+  ok    strict causality: editing t>=4 gives max prefix logit delta = 0.000e+00
+  ok    nontrivial downstream sensitivity: max delta on t>=4 = 8.047e-01
+  ok    Pre-RMSNorm N^(1) maintains near-unit RMS (max |RMS-1| = 1.074e-04)
+  ok    Pre-RMSNorm N^(2) maintains near-unit RMS (max |RMS-1| = 5.018e-05)
+  ok    two-residual block sum identity X_1 == X_0 + Y + F exact (max diff = 0.000e+00)
+  ok    score std with 1/sqrt(d_h=4) = 0.985 vs collapsed 1/sqrt(d=16) = 0.493
+
+[3] four-account memory contract, live saved_tensors_hooks, and compute/bandwidth profile
+  ok    saved_tensors_hooks tiny-1L (torch.float32, seed=11): measured=115,584 B (43 unique storages, 93 hooks) == analytic=115,584 B (diff=0 B)
+  ok    saved_tensors_hooks tiny-1L (torch.bfloat16, seed=11): measured=72,960 B (46 unique storages, 93 hooks) == analytic=72,960 B (diff=0 B)
+  ok    saved_tensors_hooks tiny-2L (torch.float32, seed=11): measured=210,048 B (79 unique storages, 174 hooks) == analytic=210,048 B (diff=0 B)
+  ok    saved_tensors_hooks tiny-2L (torch.bfloat16, seed=11): measured=130,816 B (84 unique storages, 174 hooks) == analytic=130,816 B (diff=0 B)
+  ok    saved_tensors_hooks med-2L (torch.float32, seed=11): measured=6,885,888 B (79 unique storages, 174 hooks) == analytic=6,885,888 B (diff=0 B)
+  ok    saved_tensors_hooks med-2L (torch.bfloat16, seed=11): measured=4,236,800 B (84 unique storages, 174 hooks) == analytic=4,236,800 B (diff=0 B)
+  Scale 134M (B=4, T=2048, L=12):
+    params         = 134,105,856 (0.500 GiB fp32)
+    Phi_fwd_matmul = 2,412,697,878,528 FLOPs | Phi_fwd_elem = 2,254,438,400 FLOPs
+    Phi_forward    = 2,414,952,316,928 FLOPs | Phi_backward ~ 4,829,904,633,856 FLOPs
+    Psi_act (4B)   = 14560.00 MiB (14.219 GiB) | Psi_act (2B) = 7280.00 MiB (7.109 GiB)
+    [fp32 4B] A_autograd = 16384.91 MiB | B_tgd = 16576.00 MiB | C_psi = 14560.00 MiB (A/C = 1.13x)
+    [fp32 4B] D_prod     = 2332.50 MiB (2.28 GiB) | A/D = 7.02x | B/D = 7.11x
+    [fp32 4B] Static (fp32_pure_16b: 4B wt + 12B opt = 16B) = 2.00 GiB | 16B+D(4B) = 4.28 GiB
+    [bf16 2B] A_autograd = 8864.98 MiB | B_tgd = 8288.00 MiB | C_psi = 7280.00 MiB (A/C = 1.22x)
+    [bf16 2B] D_prod     = 1168.50 MiB (1.14 GiB; +fp32 O: 1312.50 MiB) | A/D = 7.59x
+    [bf16 2B] Static (bf16_mixed_16b: 2B wt + 14B opt = 16B) = 2.00 GiB | 16B+D(2B) = 3.14 GiB (+fp32 O: 3.28 GiB)
+    Block bytes(2B)= act 564.00 MiB + wts 13.50 MiB = 577.50 MiB
+    KV cache (2B)  = 24.00 MiB/layer (288.00 MiB model) | iota_act(2B) = 283.23 | iota_w+act(2B) = 276.61 FLOP/B
+  ok    134M (B=4, T=2048, L=12): Phi_forward reconciles matmul (L*Phi_blk + 2BTdV) + elementwise FLOPs
+  ok    134M (B=4, T=2048, L=12): analytical backward/forward FLOP ratio == 2:1
+  ok    134M (B=4, T=2048, L=12): activation memory scales linearly with element byte width
+  ok    134M (B=4, T=2048, L=12): hook-backed per-tensor inventories reconcile A/B/C/D at 4B (A/C=1.13x) & 2B (A/C=1.22x)
+  ok    134M (B=4, T=2048, L=12): weight+activation intensity (276.61) < activation-only (283.23) FLOP/B
+  ok    134M (B=4, T=2048, L=12): real autograd hooks save 7.02x (fp32) / 7.59x (bf16) production-cut memory
+  ok    134M (B=4, T=2048, L=12): per-layer KV-cache equals 2 * B * H * T * d_h * 2B exact formula
+  Scale 7B   (B=1, T=4096, L=32):
+    params         = 6,738,415,616 (25.103 GiB fp32)
+    Phi_fwd_matmul = 62,921,270,886,400 FLOPs | Phi_fwd_elem = 7,198,474,240 FLOPs
+    Phi_forward    = 62,928,469,360,640 FLOPs | Phi_backward ~ 125,856,938,721,280 FLOPs
+    Psi_act (4B)   = 96948.00 MiB (94.676 GiB) | Psi_act (2B) = 48474.00 MiB (47.338 GiB)
+    [fp32 4B] A_autograd = 112821.08 MiB | B_tgd = 111284.00 MiB | C_psi = 96948.00 MiB (A/C = 1.16x)
+    [fp32 4B] D_prod     = 16464.00 MiB (16.08 GiB) | A/D = 6.85x | B/D = 6.76x
+    [fp32 4B] Static (fp32_pure_16b: 4B wt + 12B opt = 16B) = 100.41 GiB | 16B+D(4B) = 116.49 GiB
+    [bf16 2B] A_autograd = 62620.09 MiB | B_tgd = 55642.00 MiB | C_psi = 48474.00 MiB (A/C = 1.29x)
+    [bf16 2B] D_prod     = 8240.00 MiB (8.05 GiB; +fp32 O: 9264.00 MiB) | A/D = 7.60x
+    [bf16 2B] Static (bf16_mixed_16b: 2B wt + 14B opt = 16B) = 100.41 GiB | 16B+D(2B) = 108.46 GiB (+fp32 O: 109.46 GiB)
+    Block bytes(2B)= act 1506.00 MiB + wts 386.02 MiB = 1892.02 MiB
+    KV cache (2B)  = 64.00 MiB/layer (2048.00 MiB model) | iota_act(2B) = 1223.90 | iota_w+act(2B) = 974.20 FLOP/B
+  ok    7B   (B=1, T=4096, L=32): Phi_forward reconciles matmul (L*Phi_blk + 2BTdV) + elementwise FLOPs
+  ok    7B   (B=1, T=4096, L=32): analytical backward/forward FLOP ratio == 2:1
+  ok    7B   (B=1, T=4096, L=32): activation memory scales linearly with element byte width
+  ok    7B   (B=1, T=4096, L=32): hook-backed per-tensor inventories reconcile A/B/C/D at 4B (A/C=1.16x) & 2B (A/C=1.29x)
+  ok    7B   (B=1, T=4096, L=32): weight+activation intensity (974.20) < activation-only (1223.90) FLOP/B
+  ok    7B   (B=1, T=4096, L=32): real autograd hooks save 6.85x (fp32) / 7.60x (bf16) production-cut memory
+  ok    7B   (B=1, T=4096, L=32): per-layer KV-cache equals 2 * B * H * T * d_h * 2B exact formula
+  ok    7B 16 B/param static (100.41 GiB) + D_prod = 108.46 GiB (consistent bf16) / 116.49 GiB (consistent fp32) > 80 GiB
+
+[4] finite-precision forward divergence (float64 vs float32 vs bfloat16)
+    fixture: B=2, T=16, V=64, d=32, H=4, d_ff=64, L=2 | model_seed=101, token_seed=77
+    loss float64 = 4.35158704
+    loss float32 = 4.35158730  (rel logit err = 1.794e-07)
+    loss bfloat16= 4.34375000  (rel logit err = 5.025e-03)
+  ok    float32 forward closely tracks float64 (rel err 1.794e-07 < 1e-5)
+  ok    bfloat16 introduces measurable forward discretization (rel err 5.025e-03 > float32)
+
+========================================================================
+CH01_CANONICAL_FORWARD_PASSED

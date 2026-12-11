@@ -1,0 +1,74 @@
+==========================================================================
+tgd.reverse -- verification against autograd
+torch 2.13.0   dtype torch.float64
+==========================================================================
+
+[1] manual vs autograd, all parameters -- Dims(B=1, T=4, V=7, d=4, H=1, d_h=4, d_ff=8, L=1)
+        g1     9.056e-17
+        g2     9.131e-17
+        gf     7.109e-17
+        W_Q    9.886e-16
+        W_K    4.147e-16
+        W_V    1.281e-16
+        W_O    1.637e-16
+        W_g    8.803e-17
+        W_u    1.496e-16
+        W_d    1.239e-16
+        W_out  3.620e-17
+  ok    worst manual/autograd relative error 9.886e-16 < 1e-10
+  ok    embedding scatter-add matches autograd (3.576e-16)
+
+[1] manual vs autograd, all parameters -- Dims(B=1, T=4, V=7, d=8, H=2, d_h=4, d_ff=8, L=1)
+        g1     3.377e-16
+        g2     9.577e-17
+        gf     4.581e-18
+        W_Q    3.045e-16
+        W_K    1.080e-16
+        W_V    1.624e-16
+        W_O    1.118e-16
+        W_g    1.191e-16
+        W_u    2.121e-16
+        W_d    1.075e-16
+        W_out  4.197e-17
+  ok    worst manual/autograd relative error 3.377e-16 < 1e-10
+  ok    embedding scatter-add matches autograd (1.505e-16)
+  ok    the two scale factors differ at H=2 (0.5000 vs 0.3536)
+
+[2] central finite differences, every parameter, epsilon sweep
+  ok    worst best-epsilon FD relative error 4.023e-09 < 5e-6 (Dims(B=1, T=4, V=7, d=4, H=1, d_h=4, d_ff=8, L=1))
+  ok    worst best-epsilon FD relative error 5.440e-09 < 5e-6 (Dims(B=1, T=4, V=7, d=8, H=2, d_h=4, d_ff=8, L=1))
+
+[3] deletion mutations must be detected (contract A.6)
+    registered: ('drop_v_merge', 'drop_first_residual_identity', 'drop_second_residual_identity', 'drop_head_k_v_path', 'sum_instead_of_concat', 'drop_u_path', 'drop_qk_path')
+    ok   drop_v_merge                     worst=9.908e-01
+    ok   drop_first_residual_identity     worst=5.514e-01
+    ok   drop_second_residual_identity    worst=9.968e-01
+    skip   drop_head_k_v_path (degenerate at H=1)
+    skip   sum_instead_of_concat (degenerate at H=1)
+    ok   drop_u_path                      worst=2.738e-01
+    ok   drop_qk_path                     worst=1.486e-02
+    ok   drop_v_merge                     worst=5.312e-01
+    ok   drop_first_residual_identity     worst=3.875e-01
+    ok   drop_second_residual_identity    worst=9.157e-01
+    ok   drop_head_k_v_path               worst=4.397e-01
+    ok   sum_instead_of_concat            worst=6.560e-01
+    ok   drop_u_path                      worst=6.333e-01
+    ok   drop_qk_path                     worst=2.757e-01
+
+[4] merge summands are individually nonzero
+  ok    N1_bar_q is nonzero (max 2.203e-02)
+  ok    N1_bar_k is nonzero (max 9.557e-03)
+  ok    N1_bar_v is nonzero (max 7.825e-02)
+  ok    N2_bar_g is nonzero (max 1.715e-02)
+  ok    N2_bar_u is nonzero (max 3.272e-02)
+  ok    X_attn_bar is nonzero (max 4.223e-01)
+  ok    R_bar is nonzero (max 2.939e-01)
+  ok    N^(1) merge equals the sum of its three named summands
+  ok    X merge equals R_bar (identity) + X_attn_bar (attention)
+
+[5] contract completeness
+  ok    no contract ID is forward-only (implemented=28, n/a=1, total=29)
+
+==========================================================================
+CH06_REVERSE_VERIFY_PASSED
+==========================================================================

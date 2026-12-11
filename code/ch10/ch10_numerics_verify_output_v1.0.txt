@@ -1,0 +1,135 @@
+==========================================================================
+Chapter 10 -- precision and numerics
+All measurements below are exact IEEE binary16 arithmetic via numpy, so they are properties of the formats and not of any framework, device or compiler. float64 is used only as the reference against which the reduced-precision results are judged wrong.
+==========================================================================
+
+[1] format structure
+    float16   unit roundoff 2^-p = 4.882812e-04   max finite 6.550400e+04
+    bfloat16  unit roundoff 2^-p = 3.906250e-03   max finite 3.389531e+38
+    float32   unit roundoff 2^-p = 5.960464e-08   max finite 3.402823e+38
+  ok    bfloat16 has exactly 8x the unit roundoff of float16 (8.0x): 7 stored mantissa bits against 10
+
+[2] RMSNorm variance: naive vs zero-centred, mu = 1, sigma = 1, d=1024
+    fmt        mu/sig    float64 ref          naive   zero-centred  naive ok
+    float16         1       0.982398       0.981934       1.868164       yes
+    float16         2       1.040871       1.042969       5.191406       yes
+    float16         4       0.945947       0.937500      17.031250       yes
+    float16         8       1.049224       1.000000      64.812500       yes
+    float16        16       0.981082       0.875000     255.375000       yes
+    float16        32       0.973483       1.000000    1027.000000       yes
+    float16        45       0.941792       1.000000    2026.000000       yes
+    float16        64       1.015790       0.000000    4092.000000       yes
+    float16        90       1.035333       4.000000    8104.000000       yes
+    float16       128       0.982797       8.000000   16376.000000       yes
+    float16       256       0.990015           -inf   65504.000000        NO
+    bfloat16        1       0.933042       0.937500       1.968750       yes
+    bfloat16        2       0.973302       0.968750       4.968750       yes
+    bfloat16        4       1.010591       1.000000      16.625000       yes
+    bfloat16        8       0.995152       1.500000      65.500000       yes
+    bfloat16       16       0.970515       2.000000     258.000000       yes
+    bfloat16       32       0.982604       0.000000    1024.000000       yes
+    bfloat16       45       0.954857       0.000000    2024.000000       yes
+    bfloat16       64       0.988007       0.000000    4096.000000       yes
+    bfloat16       90       0.983039       0.000000    8096.000000       yes
+    bfloat16      128       1.000036       0.000000   16384.000000       yes
+    bfloat16      256       0.962289       0.000000   65536.000000       yes
+
+[2b] (A) zero-mean input: both forms are the variance, and both hold
+    sigma=1        ref=1.022030e+00  f16 naive=1.022461e+00 zc=1.022461e+00  bf16 naive=1.023438e+00 zc=1.023438e+00
+  ok    sigma=1: with a zero mean there is nothing to cancel, and the naive form is as accurate as the zero-centred one
+  ok    sigma=1: the same holds in bfloat16
+    sigma=0.01     ref=9.845182e-05  f16 naive=9.846687e-05 zc=9.846687e-05  bf16 naive=9.822845e-05 zc=9.822845e-05
+  ok    sigma=0.01: with a zero mean there is nothing to cancel, and the naive form is as accurate as the zero-centred one
+  ok    sigma=0.01: the same holds in bfloat16
+    sigma=100      ref=1.041694e+04  f16 naive=1.041600e+04 zc=1.043200e+04  bf16 naive=1.043200e+04 zc=1.043200e+04
+  ok    sigma=100: with a zero mean there is nothing to cancel, and the naive form is as accurate as the zero-centred one
+  ok    sigma=100: the same holds in bfloat16
+
+[2c] (B) non-zero-mean input: the zero-centred form returns E[x^2] = mu^2 + sigma^2, NOT the variance
+    mu/sig=8     variance=   0.98343  naive=     0.93750  E[x^2]=    65.31250  mu^2+sig^2=    64.98343
+  ok    mu/sig=8: the naive form has lost the variance (got 0.93750, true 0.98343)
+  ok    mu/sig=8: the zero-centred form is accurate as a SECOND MOMENT, which is the only question it answers
+    mu/sig=45    variance=   0.98343  naive=     0.00000  E[x^2]=  2028.00000  mu^2+sig^2=  2025.98343
+  ok    mu/sig=45: the naive form has lost the variance (got 0.00000, true 0.98343)
+  ok    mu/sig=45: the zero-centred form is accurate as a SECOND MOMENT, which is the only question it answers
+    mu/sig=90    variance=   0.98343  naive=     4.00000  E[x^2]=  8104.00000  mu^2+sig^2=  8100.98343
+  ok    mu/sig=90: the naive form has lost the variance (got 4.00000, true 0.98343)
+  ok    mu/sig=90: the zero-centred form is accurate as a SECOND MOMENT, which is the only question it answers
+    mu/sig=128   variance=   0.98343  naive=     0.00000  E[x^2]= 16384.00000  mu^2+sig^2= 16384.98343
+  ok    mu/sig=128: the naive form has lost the variance (got 0.00000, true 0.98343)
+  ok    mu/sig=128: the zero-centred form is accurate as a SECOND MOMENT, which is the only question it answers
+
+[3] float16 cancellation thresholds
+    first mu/sigma giving a NON-POSITIVE variance : 149.1
+    first mu/sigma losing 0.1% accuracy          : 2.0
+    analytic prediction 1/sqrt(u)                  : 45.3
+  ok    float16: non-positive variance appears at mu/sigma ~ 149.1; the order-of-magnitude prediction 1/sqrt(u) = 45.3, ratio 3.30 (above 1 because the two roundings partially cancel)
+  ok    float16: the variance stops being accurate BEFORE it goes non-positive (2.0 <= 149.1)
+
+[3] bfloat16 cancellation thresholds
+    first mu/sigma giving a NON-POSITIVE variance : 21.2
+    first mu/sigma losing 0.1% accuracy          : 1.0
+    analytic prediction 1/sqrt(u)                  : 16.0
+  ok    bfloat16: non-positive variance appears at mu/sigma ~ 21.2; the order-of-magnitude prediction 1/sqrt(u) = 16.0, ratio 1.33 (above 1 because the two roundings partially cancel)
+  ok    bfloat16: the variance stops being accurate BEFORE it goes non-positive (1.0 <= 21.2)
+
+[4] softmax overflow in float16
+    largest finite float16                : 65504.0
+    ln(largest finite)                    : 11.089866
+    largest x that survives as float16    : 11.093750
+    smallest x that overflows to inf      : 11.093750
+  ok    exp overflows at exactly ln(65504) = 11.089866
+  ok    the naive softmax returns nan there: exp overflows to inf and inf/inf is nan
+    largest SAFE float16 on the grid           : 11.085938
+    smallest float16 that overflows exp        : 11.093750
+  ok    the two probes are distinct, so the boundary is located
+  ok    exp(ln(65504)) = 65504.0 is itself representable, so the overflow boundary lies at the next float16 up (11.09375), not at ln(65504) itself
+  ok    and that boundary is within 0.00388 of the analytic ln(65504) = 11.08987
+    naive on the overflowing input     : [ 0. nan]
+    safe  on the overflowing input     : [1.51991844e-05 1.00000000e+00]
+    float64 reference                 : [1.52068404e-05 9.99984793e-01]
+  ok    the max-subtracted softmax is FINITE on the same input
+  ok    and agrees with the float64 reference to 1.52e-05
+  ok    where the naive softmax survives, the two agree: max-subtraction changes nothing numerically, it only avoids overflow
+
+[5] weight update truncation: W + dW where dW is representably small
+    fmt         threshold |dW|/|W|    unit roundoff   threshold / u
+    float16           3.256798e-04     4.882812e-04          0.6670
+  ok    float16: updates below 3.257e-04 of |W| vanish; that is 0.67x the unit roundoff 2^-p = 4.883e-04
+    bfloat16          2.614339e-03     3.906250e-03          0.6693
+  ok    bfloat16: updates below 2.614e-03 of |W| vanish; that is 0.67x the unit roundoff 2^-p = 3.906e-03
+  ok    bfloat16 swallows 8x larger relative updates than float16 (2.614e-03 vs 3.257e-04) -- fewer mantissa bits
+
+[6] the threshold is ABSOLUTE in dW, not relative to W
+             |W|    float16 thr    abs dW lost
+         0.01562      4.902e-04      7.659e-06
+         0.03125      4.892e-04      1.529e-05
+          0.0625      4.888e-04      3.055e-05
+           0.125      4.885e-04      6.106e-05
+            0.25      4.885e-04      1.221e-04
+             0.5      4.885e-04      2.443e-04
+               1      4.885e-04      4.885e-04
+               2      4.885e-04      9.770e-04
+               4      4.885e-04      1.954e-03
+               8      4.885e-04      3.908e-03
+              16      4.885e-04      7.816e-03
+              32      4.885e-04      1.563e-02
+              64      4.885e-04      3.127e-02
+  ok    the RELATIVE threshold is constant to 0.3% across the binades (4.8852e-04 to 4.9019e-04), landing on 2^-11 = 4.882812e-04
+  ok    while the ABSOLUTE update lost spans 7.66e-06 to 3.13e-02 -- a factor of 4.08e+03. The threshold is relative to W and absolute in dW, which is exactly why swamping gets worse for large weights.
+
+[7] the forward pass breaks, not just the intermediate quantity
+    mu=100, sigma=1, d=1024
+      true variance                 : 9.445202e-01
+      naive  E[x^2]-E[x]^2 float16 : 8.000000e+00
+      zero-centred E[x^2]  float16 : 9.992000e+03
+      max |y_naive  - y_float64|   : 9.904778e-04
+      max |y_zero   - y_float64|   : 9.547791e-04
+  ok    the naive variance is grossly wrong (8.0000 against a true 0.9445): no NaN, no warning, just a wrong number
+  ok    and it is exactly quantised to the float16 ulp of mu^2, which is 8 at mu=100: the variance comes out in multiples of 8, so a true value near 1 can only come out 0, 8, 16, ...
+  ok    the zero-centred route is accurate as a SECOND MOMENT (9992.00 against mu^2+sigma^2 = 10000.94)
+  ok    and the resulting activations are closer to float64 by the zero-centred route (9.55e-04 vs 9.90e-04)
+
+==========================================================================
+CH10_NUMERICS_VERIFY_PASSED
+==========================================================================

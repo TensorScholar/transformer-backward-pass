@@ -1,0 +1,82 @@
+==============================================================================
+Chapter 12 -- grouped-query attention
+d_h = d_model / n_q_heads is held FIXED across all three variants;
+the cache saving comes entirely from narrowing H_kv.
+==============================================================================
+
+[1] KV cache footprint at B=8, N=32768, d=128, H_q=32, float16
+    variant  H_kv  d_h     G  KV width          bytes       MiB   saving
+        MHA    32    4     1       128    134,217,728    128.00     1.0x
+        GQA     8    4     4        32     33,554,432     32.00     4.0x
+        MQA     1    4    32         4      4,194,304      4.00    32.0x
+  ok    KV width narrows as H_kv falls: 128 -> 32 -> 4
+  ok    GQA(H_kv=8) saves exactly 4x over MHA (4.00x)
+  ok    MQA(H_kv=1) saves exactly 32x over MHA (32.00x)
+  ok    MQA footprint is exactly 4 MiB (4,194,304 bytes)
+    for reference: 8 batched 32K sequences of KV at d=128 need 128.0 MiB under MHA
+    and Chapter 9's formula gives the same number:
+      2 * L * d_kv * B * N * e = 2 * 1 * 128 * 8 * 32768 * 2 = 134,217,728
+    L= 32: MHA     4.00 GB    GQA     1.00 GB    saving 4.0x
+    L= 80: MHA    10.00 GB    GQA     2.50 GB    saving 4.0x
+
+[2] the broadcast: expand allocates nothing, repeat_interleave allocates G times
+    H_kv=32 (G= 1): source   2.097 MB  expand   2.097 MB  repeat_interleave   2.097 MB  ratio   1.0x
+  ok    H_kv=32: expand allocates EXACTLY 0 extra bytes (0)
+  ok    H_kv=32: repeat_interleave allocates G-1 extra copies (0 B = source x 0)
+  ok    H_kv=32: both mechanisms are numerically IDENTICAL, so the choice is purely about memory
+  ok    H_kv=32: expand shares storage with the source (it is a view, not a tensor)
+    H_kv= 8 (G= 4): source   0.524 MB  expand   0.524 MB  repeat_interleave   2.097 MB  ratio   4.0x
+  ok    H_kv=8: expand allocates EXACTLY 0 extra bytes (0)
+  ok    H_kv=8: repeat_interleave allocates G-1 extra copies (1,572,864 B = source x 3)
+  ok    H_kv=8: both mechanisms are numerically IDENTICAL, so the choice is purely about memory
+  ok    H_kv=8: expand shares storage with the source (it is a view, not a tensor)
+    H_kv= 1 (G=32): source   0.066 MB  expand   0.066 MB  repeat_interleave   2.097 MB  ratio  32.0x
+  ok    H_kv=1: expand allocates EXACTLY 0 extra bytes (0)
+  ok    H_kv=1: repeat_interleave allocates G-1 extra copies (2,031,616 B = source x 31)
+  ok    H_kv=1: both mechanisms are numerically IDENTICAL, so the choice is purely about memory
+  ok    H_kv=1: expand shares storage with the source (it is a view, not a tensor)
+
+[3] reshape() of an expanded view SILENTLY materialises the copy
+    expanded view storage     : 524,288 B
+    after .reshape()          : 2,097,152 B
+    logical size of both      : 1,048,576 B
+  ok    the expanded view costs nothing
+  ok    but reshape() copies it: 4x the source, silently undoing the entire GQA saving
+
+[4] the gradient at a KV head is the SUM over its G query heads
+    B=2 T=16 d=32 H_q=8 H_kv=2 (G=4)
+      manual vs autograd:  dQ 2.384e-07   dK 7.153e-07   dV 0.000e+00
+      KV head 0 serves Q heads [0, 1, 2, 3]: sum of per-head adjoints deviates by 0.000e+00
+      KV head 1 serves Q heads [4, 5, 6, 7]: sum of per-head adjoints deviates by 0.000e+00
+  ok    G=4: hand-written dK matches autograd to 7.15e-07
+  ok    G=4: hand-written dV matches autograd to 0.00e+00
+  ok    G=4: dK[head] == sum of its 4 query heads' contributions, worst deviation 0.00e+00
+    B=2 T=16 d=64 H_q=8 H_kv=4 (G=2)
+      manual vs autograd:  dQ 8.345e-07   dK 4.768e-07   dV 4.768e-07
+      KV head 0 serves Q heads [0, 1]: sum of per-head adjoints deviates by 0.000e+00
+      KV head 1 serves Q heads [2, 3]: sum of per-head adjoints deviates by 0.000e+00
+      KV head 2 serves Q heads [4, 5]: sum of per-head adjoints deviates by 0.000e+00
+      KV head 3 serves Q heads [6, 7]: sum of per-head adjoints deviates by 0.000e+00
+  ok    G=2: hand-written dK matches autograd to 4.77e-07
+  ok    G=2: hand-written dV matches autograd to 4.77e-07
+  ok    G=2: dK[head] == sum of its 2 query heads' contributions, worst deviation 0.00e+00
+    B=1 T=32 d=64 H_q=16 H_kv=4 (G=4)
+      manual vs autograd:  dQ 7.153e-07   dK 2.384e-07   dV 0.000e+00
+      KV head 0 serves Q heads [0, 1, 2, 3]: sum of per-head adjoints deviates by 0.000e+00
+      KV head 1 serves Q heads [4, 5, 6, 7]: sum of per-head adjoints deviates by 0.000e+00
+      KV head 2 serves Q heads [8, 9, 10, 11]: sum of per-head adjoints deviates by 0.000e+00
+      KV head 3 serves Q heads [12, 13, 14, 15]: sum of per-head adjoints deviates by 0.000e+00
+  ok    G=4: hand-written dK matches autograd to 2.38e-07
+  ok    G=4: hand-written dV matches autograd to 0.00e+00
+  ok    G=4: dK[head] == sum of its 4 query heads' contributions, worst deviation 0.00e+00
+
+[5] the capacity trade, measured
+    H_kv=32 (G= 1): KV projection params  32768   Q projection params  16384   KV share 66.7%
+    H_kv= 8 (G= 4): KV projection params   8192   Q projection params  16384   KV share 33.3%
+    H_kv= 4 (G= 8): KV projection params   4096   Q projection params  16384   KV share 20.0%
+    H_kv= 1 (G=32): KV projection params   1024   Q projection params  16384   KV share 5.9%
+    the KV WIDTH, not the parameter count, is what the cache pays for
+
+==============================================================================
+CH11_GQA_VERIFY_PASSED
+==============================================================================

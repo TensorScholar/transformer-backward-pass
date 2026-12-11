@@ -1,0 +1,55 @@
+ch07_norm_sensitivity_v1_2  seeds=6  steps=30  runs=192  elapsed=135.5s
+chance level ln(V=32) = 3.46574
+
+Grid: step-29 post-update held-out loss, mean±sd over n=6 seeds
+
+full_norm
+  init=0.020 lr=0.001: 3.10471±0.01178
+  init=0.020 lr=0.002: 3.02328±0.02444
+  init=0.020 lr=0.004: 3.00447±0.02213
+  init=0.020 lr=0.006: 3.06158±0.03958
+  init=0.020 lr=0.010: 3.15685±0.04861
+  init=0.020 lr=0.015: 3.30127±0.06899
+  init=0.020 lr=0.020: 3.32023±0.07062
+    argmin lr=0.004 loss=3.00447 (INTERIOR)
+  init=0.080 lr=0.001: 2.91077±0.01265
+  init=0.080 lr=0.002: 2.81884±0.02691
+  init=0.080 lr=0.004: 2.80762±0.03600
+  init=0.080 lr=0.006: 2.83893±0.03080
+  init=0.080 lr=0.010: 2.93672±0.05305
+  init=0.080 lr=0.015: 3.06702±0.04389
+  init=0.080 lr=0.020: 3.17077±0.05411
+    argmin lr=0.004 loss=2.80762 (INTERIOR)
+
+no_norm
+  init=0.020 lr=0.001: 3.46529±0.00016
+  init=0.020 lr=0.002: 3.46023±0.00210
+  init=0.020 lr=0.004: 3.38623±0.04073
+  init=0.020 lr=0.006: 3.35231±0.01912
+  init=0.020 lr=0.010: 3.37009±0.02247
+  init=0.020 lr=0.015: 3.38238±0.04755
+  init=0.020 lr=0.020: 23.20142±46.96848
+    argmin lr=0.006 loss=3.35231 (INTERIOR)
+  init=0.080 lr=0.001: 3.42323±0.00483
+  init=0.080 lr=0.002: 3.29390±0.01686
+  init=0.080 lr=0.004: 3.17435±0.02900
+  init=0.080 lr=0.006: 3.12258±0.02665
+  init=0.080 lr=0.010: 3.14836±0.03653
+  init=0.080 lr=0.015: 3.18694±0.02900
+  init=0.080 lr=0.020: 3.28520±0.04802
+    argmin lr=0.006 loss=3.12258 (INTERIOR)
+
+Component isolation at init=0.08 lr=0.002:
+  full_norm    val=2.81884±0.02691 grad=1.62904±0.17591
+  block_only   val=2.85326±0.03402 grad=1.60790±0.15640
+  final_only   val=3.02090±0.02792 grad=1.09014±0.04837
+  no_norm      val=3.29390±0.01686 grad=0.41983±0.09383
+
+Paired comparison vs full_norm (held-out loss, same seed):
+  block_only   delta=+0.03442  t(5)=+6.58  all_same_sign=True
+  final_only   delta=+0.20206  t(5)=+32.46  all_same_sign=True
+  no_norm      delta=+0.47506  t(5)=+46.67  all_same_sign=True
+
+All architectures have an interior argmin: the grid brackets every optimum in range.
+
+wrote ch07_norm_sensitivity_results_v1.2.csv (192 rows)

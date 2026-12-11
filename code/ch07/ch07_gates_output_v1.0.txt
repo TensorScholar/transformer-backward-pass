@@ -1,0 +1,14 @@
+==========================================================================
+Public companion gate report -- Chapter 7 -- training dynamics and experiment fixtures
+==========================================================================
+PASS  G1    verification source present: code/ch07/ch07_experiment_checks.py
+PASS  G2    captured output present with marker 'CH07_EXPERIMENT_CHECKS_PASSED'
+PASS  G3    49 successful checks captured
+N/A   G4    chapter harness is self-contained
+PASS  G5    14 figure(s) and 1 generator(s) present
+PASS  G6    6 CSV fixture(s) present with required columns
+PASS  G7    no machine-local or private-layout strings found
+
+6 pass, 1 n/a, 0 fail
+
+Chapter 7 -- training dynamics and experiment fixtures: PUBLIC COMPANION GATES PASSED

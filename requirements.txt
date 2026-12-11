@@ -1,0 +1,11 @@
+# Companion verification suite dependencies for:
+#   The Transformer Backward Pass (Muhammad Atashi)
+#
+# Audited host: Python 3.12.10, PyTorch 2.13.0, NumPy 2.3.4, Matplotlib 3.9.2 (CPU).
+# Install CPU-only PyTorch wheels cleanly with:
+#   pip install --extra-index-url https://download.pytorch.org/whl/cpu -r requirements.txt
+torch>=2.10,<2.16
+numpy>=1.26,<3.0
+pandas>=2.2,<3.0
+matplotlib>=3.9,<4.0
+pytest>=7.4,<9.0

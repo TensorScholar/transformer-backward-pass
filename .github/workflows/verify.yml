@@ -1,0 +1,83 @@
+name: Verify Companion Suite (CPU)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      include_ch16_moe:
+        description: "Also run slow Chapter 16 MoE sweep (~2.3 min on CPU)"
+        required: false
+        default: false
+        type: boolean
+
+jobs:
+  verify-public-companion:
+    name: Public Companion Verification (18 scripts + 17 gates + pytest + validator)
+    runs-on: ubuntu-latest
+    env:
+      PYTHONDONTWRITEBYTECODE: "1"
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install CPU dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install --extra-index-url https://download.pytorch.org/whl/cpu -r requirements.txt
+
+      - name: Run 18 fast read-only verification scripts
+        run: |
+          for s in \
+            ch01/ch01_canonical_forward \
+            ch02/ch02_vjp_bridge \
+            ch03/ch03_tensor_chain \
+            ch05/ch05_residual_contract \
+            ch06/ch06_verify \
+            ch06/ch06_two_head_verify \
+            ch06/ch06_reverse_verify \
+            ch06/ch06_trace \
+            ch07/ch07_experiment_checks \
+            ch08/ch08_optimizer_verify \
+            ch09/ch09_generation_verify \
+            ch10/ch10_numerics_verify \
+            ch11/ch11_gqa_verify \
+            ch13/ch13_rope_verify \
+            ch14/ch14_quant_verify \
+            ch15/ch15_lora_verify \
+            ch17/ch17_model_verify; do
+            echo "=== Running code/${s}.py ==="
+            python "code/${s}.py"
+          done
+          echo "=== Running code/ch12/ch12_kernels_verify.py --reduced-canonical ==="
+          python code/ch12/ch12_kernels_verify.py --reduced-canonical
+
+      - name: Run Chapter 16 MoE verification (optional manual dispatch)
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.include_ch16_moe }}
+        run: python code/ch16/ch16_moe_verify.py
+
+      - name: Run all 17 public companion gates
+        run: |
+          for ch in $(seq -w 1 17); do
+            echo "=== Running code/ch${ch}/ch${ch}_gates.py ==="
+            python "code/ch${ch}/ch${ch}_gates.py"
+          done
+
+      - name: Run reconciliation suite
+        run: |
+          python -m pytest -v -p no:cacheprovider \
+            code/tests/test_phase1_reconciliation.py
+
+      - name: Validate public package layout
+        run: python code/tools/validate_package_v1_2.py
+
+      - name: Verify read-only execution (no tracked modifications)
+        run: git status --porcelain --untracked-files=no | (! grep .)

@@ -1,0 +1,14 @@
+==========================================================================
+Public companion gate report -- Chapter 5 -- residual streams and accumulation
+==========================================================================
+PASS  G1    verification source present: code/ch05/ch05_residual_contract.py
+PASS  G2    captured output present with marker 'CH05_RESIDUAL_CONTRACT_PASSED'
+PASS  G3    26 successful checks captured
+PASS  G4    5 shared module(s) present: graph.py, loss.py, residual.py, reverse.py, rmsnorm.py
+N/A   G5    chapter owns no vector figure
+N/A   G6    chapter owns no CSV fixture
+PASS  G7    no machine-local or private-layout strings found
+
+5 pass, 2 n/a, 0 fail
+
+Chapter 5 -- residual streams and accumulation: PUBLIC COMPANION GATES PASSED

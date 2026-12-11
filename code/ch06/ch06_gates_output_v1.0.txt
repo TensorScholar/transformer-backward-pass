@@ -1,0 +1,14 @@
+==========================================================================
+Public companion gate report -- Chapter 6 -- complete reverse pass
+==========================================================================
+PASS  G1    verification source present: code/ch06/ch06_verify.py
+PASS  G2    captured output present with marker 'ALL_CHECKS_PASSED'
+PASS  G3    9 successful checks captured
+PASS  G4    4 shared module(s) present: graph.py, loss.py, reverse.py, rmsnorm.py
+PASS  G5    3 figure(s) and 1 generator(s) present
+N/A   G6    chapter owns no CSV fixture
+PASS  G7    no machine-local or private-layout strings found
+
+6 pass, 1 n/a, 0 fail
+
+Chapter 6 -- complete reverse pass: PUBLIC COMPANION GATES PASSED

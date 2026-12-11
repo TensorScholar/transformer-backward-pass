@@ -1,0 +1,14 @@
+==========================================================================
+Public companion gate report -- Chapter 9 -- scaled generation and cache reuse
+==========================================================================
+PASS  G1    verification source present: code/ch09/ch09_generation_verify.py
+PASS  G2    captured output present with marker 'CH09_GENERATION_VERIFY_PASSED'
+PASS  G3    17 successful checks captured
+PASS  G4    1 shared module(s) present: generation.py
+N/A   G5    chapter owns no vector figure
+N/A   G6    chapter owns no CSV fixture
+PASS  G7    no machine-local or private-layout strings found
+
+5 pass, 2 n/a, 0 fail
+
+Chapter 9 -- scaled generation and cache reuse: PUBLIC COMPANION GATES PASSED

@@ -1,0 +1,162 @@
+==============================================================================
+Chapter 12 -- Memory-Access Contracts, Tiling, and Tiled GQA Backpropagation
+Environment: Python 3.12.10 | torch 2.13.0 | numpy 2.3.4 | mode=reduced-canonical
+Seeds: matmul=0, online_softmax=1 (20-seed spread 0..19), mask=17, R1=101, R2=303, F1-F3/swamp=505, peaked=777
+Bytes are counted at memory boundaries: every VRAM read or write costs its element width, every SRAM access is counted separately, and no cache is assumed. The naive traffic figure is a pessimistic worst-case reference for uncached buses -- real hardware recovers some reuse from L2 even in an unoptimized kernel -- so the reported traffic reduction ratios are idealized algorithmic ceilings on an uncached bus, not hardware floors. On real cached hardware, the realized reduction ratio can shift depending on L2 reuse asymmetry.
+==============================================================================
+
+[1] tiled matmul == naive matmul, and both are byte-counted
+    64x64x64 T=16: naive 0.05s VRAM read       1.05 MB  write       0.01 MB  total       1.06 MB  |  SRAM       0.00 MB
+                  tiled 0.06s VRAM read       0.07 MB  write       0.01 MB  total       0.07 MB  |  SRAM       1.11 MB
+  ok    64x64x64 T=16: outputs agree to 0.00e+00
+  ok    64x64x64: instrumented naive HBM 1056768 B == analytic e*(2*M*N*K + M*N) = 1056768 B
+  ok    64x64x64 T=16: instrumented tiled HBM 73728 B == analytic e*(2*M*N*K/T + M*N) = 73728 B
+  ok    64x64x64 T=16: 3D (M,N,K) SRAM peak=1024 B (2*T^2*e), write=65536 B, read=1048576 B
+    96x48x32 T=16: naive 0.03s VRAM read       0.59 MB  write       0.01 MB  total       0.60 MB  |  SRAM       0.00 MB
+                  tiled 0.04s VRAM read       0.04 MB  write       0.01 MB  total       0.04 MB  |  SRAM       0.63 MB
+  ok    96x48x32 T=16: outputs agree to 0.00e+00
+  ok    96x48x32: instrumented naive HBM 595968 B == analytic e*(2*M*N*K + M*N) = 595968 B
+  ok    96x48x32 T=16: instrumented tiled HBM 43008 B == analytic e*(2*M*N*K/T + M*N) = 43008 B
+  ok    96x48x32 T=16: 3D (M,N,K) SRAM peak=1024 B (2*T^2*e), write=36864 B, read=589824 B
+    64x64x64 T=8: naive 0.05s VRAM read       1.05 MB  write       0.01 MB  total       1.06 MB  |  SRAM       0.00 MB
+                 tiled 0.06s VRAM read       0.13 MB  write       0.01 MB  total       0.14 MB  |  SRAM       1.18 MB
+  ok    64x64x64 T=8: outputs agree to 0.00e+00
+  ok    64x64x64: instrumented naive HBM 1056768 B == analytic e*(2*M*N*K + M*N) = 1056768 B
+  ok    64x64x64 T=8: instrumented tiled HBM 139264 B == analytic e*(2*M*N*K/T + M*N) = 139264 B
+  ok    64x64x64 T=8: 3D (M,N,K) SRAM peak=256 B (2*T^2*e), write=131072 B, read=1048576 B
+
+[2] the HBM reduction factor and 3D SRAM footprint, analytically
+     tile  SRAM KiB   K/T     naive HBM     tiled HBM  reduction     T  naive iota  tiled iota
+        8     0.25   128      4297.1 MB     538.968 MB      7.97x     8      0.4998        3.98
+  ok    T=8: reduction 7.97x is within 10% of the predicted T = 8x
+       16     1.00    64      4297.1 MB     270.533 MB     15.88x    16      0.4998        7.94
+  ok    T=16: reduction 15.88x is within 10% of the predicted T = 16x
+       32     4.00    32      4297.1 MB     136.315 MB     31.52x    32      0.4998       15.75
+  ok    T=32: reduction 31.52x is within 10% of the predicted T = 32x
+       64    16.00    16      4297.1 MB      69.206 MB     62.09x    64      0.4998       31.03
+  ok    T=64: reduction 62.09x is within 10% of the predicted T = 64x
+      128    64.00     8      4297.1 MB      35.652 MB    120.53x   128      0.4998       60.24
+  ok    T=128: reduction 120.53x is within 10% of the predicted T = 128x
+  ok    at 1024^3 with 32x32 tiles the reduction is 31.52x
+  ok    and the naive kernel's arithmetic intensity is 0.4998 FLOP/B -- below 1, so it is memory-bound by Chapter 9's criterion
+  ok    3D (M,N,K) tiling SRAM footprint: T=128 uses 64.0 KiB (2*T^2*e, <= H100 227 KiB; double-buffered 128 KiB <= 227 KiB; K/T=8 steps of T^3 MACs), whereas T=256 requires 256.0 KiB > 227 KiB
+
+[3] online softmax == standard attention
+    N=32 d=8 block=8: max |O difference| = 8.882e-16, max |lse difference| = 8.882e-16
+  ok    N=32 block=8: online softmax reproduces standard attention to 8.88e-16
+  ok    N=32 block=8: the returned log-sum-exp is exact (8.88e-16) -- this is what a real kernel carries
+    N=64 d=16 block=16: max |O difference| = 1.554e-15, max |lse difference| = 3.553e-15
+  ok    N=64 block=16: online softmax reproduces standard attention to 1.55e-15
+  ok    N=64 block=16: the returned log-sum-exp is exact (3.55e-15) -- this is what a real kernel carries
+    N=48 d=8 block=32: max |O difference| = 1.554e-15, max |lse difference| = 3.553e-15
+  ok    N=48 block=32: online softmax reproduces standard attention to 1.55e-15
+  ok    N=48 block=32: the returned log-sum-exp is exact (3.55e-15) -- this is what a real kernel carries
+  ok    masked online_softmax (causal B_q>B_kv): finite and exact to 3.33e-16
+  ok    masked online_softmax (leading -inf block + all-masked row): zero NaNs, valid rows exact to 2.22e-16
+
+[4] the same routine WITHOUT rescaling is silently wrong
+    correct   (seed=1): max |difference| = 1.554e-15
+    unrescaled(seed=1): max |difference| = 1.400e+00 (62.7% relative, metric=max|err|/max|O|)
+    unrescaled 20-seed range (seeds 0..19): min=55.8%, median=66.8%, max=86.0%
+  ok    dropping the rescale gives 62.7% error at seed=1 (20-seed range 55.8%..86.0%, median 66.8%) -- finite, plausible, and not an error
+  ok    and the rescaled version is exact
+
+[5] the N^2 cliff at N=8192, d=128, float16 (single-read vs tile-streamed)
+    block=  64: standard  520.00 MiB   fused(1-read)   8.00 MiB   saved  98.46%   ratio   65.0x
+    block= 128: standard  520.00 MiB   fused(1-read)   8.00 MiB   saved  98.46%   ratio   65.0x
+    block= 256: standard  520.00 MiB   fused(1-read)   8.00 MiB   saved  98.46%   ratio   65.0x
+    one N x N score matrix is 128.0 MiB (134.2 MB) in float16
+    idealized single-read forward: standard 520.00 MiB vs fused 8.00 MiB (65.0x)
+  ok    the score matrix alone is 128.0 MiB (128.0 MiB for 1 head; 4.0 GiB across 32 heads)
+  ok    idealized single-read forward fusion ratio is 65.0x at N=8192 (520 vs 8 MiB)
+    matched idealized fwd+bwd (1-read): standard 920.0 MiB (min) / 1176.0 MiB (full) vs fused 24.06 MiB (38.2x / 48.9x)
+  ok    matched idealized fwd+bwd ratio is 38.2x (min, 920.0 MiB) to 48.9x (full unfused, 1,176.0 MiB) vs 24.06 MiB fused
+    uncached tile-streamed causal fwd (N=8192, d=128, G=1): B_q=32 -> 524.00 MiB (vs 520.0 MiB unfused, 4*B_q/d_h=1.00x); B_q=128 -> 134.00 MiB (3.88x)
+    uncached tile-streamed causal fwd (canonical GQA B=2,H_q=16,H_kv=4,T=4096,B_q=32): 1120.0 MiB vs 4176.0 MiB unfused (3.73x)
+  ok    uncached tile-streamed causal fwd: B_q=32 moves 524.0 MiB (win is O(T^2) memory elimination, not traffic reduction, since 4*B_q/d_h=1.0); B_q=128 drops to 134.0 MiB (3.88x)
+  ok    canonical GQA (G=4, B_q=32) uncached streamed fwd is 1,120.0 MiB vs 4,176.0 MiB unfused (3.73x traffic reduction via GQA head sharing)
+
+[6] how the two scale with context length (d=128, float16)
+          N   standard GB    fused MB      ratio    std / N
+       1024         0.01 G       1.05 M       9.0x      9.22 k
+       2048         0.04 G       2.10 M      17.0x     17.41 k
+       4096         0.14 G       4.19 M      33.0x     33.79 k
+       8192         0.55 G       8.39 M      65.0x     66.56 k
+      16384         2.16 G      16.78 M     129.0x    132.10 k
+      32768         8.62 G      33.55 M     257.0x    263.17 k
+  ok    the saving GROWS with context length (9.0x -> 257.0x), because fused traffic is linear in T and standard traffic is quadratic
+  ok    at N=32768 standard attention moves 8.6 GB of scores for a single layer -- it does not fit in an 80 GB card alongside the model
+
+[7] what those bytes cost: published HBM/SM specs + estimated on-chip SRAM BW
+    (SRAM BW is an architectural estimate: 128 B/clk/SM * SMs * clock; not a datasheet line)
+    device              HBM     HBM BW      SM/blk  SMs  SRAM BW(est)  BW ratio      HBM/SM   HBM/chip
+    H100 SXM         80 GiB   3.350 TB/s  228/227KiB  132    30.92 TB/s     9.23x    367,921x     2,787x
+    A100 80GB        80 GiB   2.039 TB/s  164/163KiB  108    19.50 TB/s     9.56x    511,500x     4,736x
+    A100 80GB PCIe   80 GiB   1.935 TB/s  164/163KiB  108    19.50 TB/s    10.08x    511,500x     4,736x
+    M2 Max           96 GiB   0.400 TB/s          --   --            --        --          --         --
+  ok    Estimated SRAM/HBM BW ratios (128 B/clk/SM * SMs * clock): H100 SXM 9.23x (30.92/3.35 TB/s @ 1.830 GHz FA3; boost 1.980 GHz ceiling 33.45 TB/s = 9.99x), A100 80GB SXM 9.56x (19.5/2.039 TB/s @ 1.410 GHz), A100 80GB PCIe 10.08x (19.5/1.935 TB/s)
+  ok    H100 SXM unit-consistent capacity ratios: 367,921.4x per-SM (80 GiB vs 228 KiB) and 2,787.3x chip-aggregate (132*228 = 30,096 KiB)
+  ok    A100 80GB SXM unit-consistent capacity ratios: 511,500.5x per-SM (80 GiB vs 164 KiB) and 4,736.1x chip-aggregate (108*164 = 17,712 KiB)
+
+[8] bandwidth-limited time estimates at H100 & A100 80GB SXM specs (arithmetic only)
+    H100 SXM (3.350 TB/s)  : standard 0.163 ms   fused(1-read) 2.50 us
+    A100 80GB SXM (2.039)  : standard 0.267 ms   fused(1-read) 4.11 us
+  ok    idealized single-read memory time drops by 65.0x (H100: 0.163 ms -> 2.50 us; A100 80GB SXM: 0.267 ms -> 4.11 us); bandwidth estimates only, excluding arithmetic and launch overhead
+
+[9] R1 & R3 -- tiled GQA online-softmax forward+backward (fp64, seed=101)
+  ok    R3 vs R1 O    : sweep max_abs=1.998e-15 (rel=1.837e-16) [canonical T=4096 skipped: reduced-canonical mode]
+  ok    R3 vs R1 lse  : sweep max_abs=8.882e-16 (rel=2.618e-17) [canonical T=4096 skipped: reduced-canonical mode]
+  ok    R3 vs R1 Q_bar: sweep max_abs=2.220e-15 (rel=2.963e-16) [canonical T=4096 skipped: reduced-canonical mode]
+  ok    R3 vs R1 K_bar: sweep max_abs=6.217e-15 (rel=4.098e-16) [canonical T=4096 skipped: reduced-canonical mode]
+  ok    R3 vs R1 V_bar: sweep max_abs=1.066e-14 (rel=3.751e-16) [canonical T=4096 skipped: reduced-canonical mode]
+
+[10] R2 -- dense fp64 GQA with explicit hand-written group sum (seed=303)
+  ok    R2 monolithic vs grouped fp64 equivalence: mono_vs_grp max_abs=0.000e+00, group_sum max_abs=0.000e+00
+  ok    R2 explicit group-sum summands vs isolated single-head autograd: K_bar=1.693e-15, V_bar=8.882e-16
+  ok    R2 broken group-merge controls caught: last-head-only=6.028e-01, averaged=6.000e-01
+  ok    R2 3-way O    : sweep(R2-R1=8.882e-16, R3-R2=1.332e-15) [canonical T=4096 skipped]
+  ok    R2 3-way lse  : sweep(R2-R1=0.000e+00, R3-R2=8.882e-16) [canonical T=4096 skipped]
+  ok    R2 3-way Q_bar: sweep(R2-R1=5.008e-15, R3-R2=1.332e-15) [canonical T=4096 skipped]
+  ok    R2 3-way K_bar: sweep(R2-R1=7.105e-15, R3-R2=4.885e-15) [canonical T=4096 skipped]
+  ok    R2 3-way V_bar: sweep(R2-R1=2.220e-15, R3-R2=8.438e-15) [canonical T=4096 skipped]
+
+[11] fp32-Operand Reference (fp16 Q/K/V, fp32 P/dS/O/lse/accum, 112.5 MiB save set)
+  ok    Canonical T=4096 save set 112.5 MiB (Q=32, K=8, V=8 in fp16; O=64, lse=0.5 in fp32)
+  ok    Peaked-softmax stress regime rel_norm vs R1: dQ=2.981e-06, dK=2.779e-06, dV=3.633e-07
+  ok    Production vs R1 O    : sweep max_abs=9.743e-04 (rel=1.001e-04) [canonical T=4096 skipped]
+  ok    Production vs R1 lse  : sweep max_abs=9.513e-07 (rel=1.919e-08) [canonical T=4096 skipped]
+  ok    Production vs R1 Q_bar: sweep max_abs=1.823e-06 (rel=2.151e-07) [canonical T=4096 skipped]
+  ok    Production vs R1 K_bar: sweep max_abs=2.641e-06 (rel=2.135e-07) [canonical T=4096 skipped]
+  ok    Production vs R1 V_bar: sweep max_abs=2.230e-06 (rel=1.645e-07) [canonical T=4096 skipped]
+
+[12] F1, F2, F3 single-field mutations, FA2-faithful baseline & Tri-Contract Matrix (seeds 505/777)
+  ok    F1 (kv_grad_reduction='overwrite_assign', seed=505): G=4,N_q=4 dK=8.306e-01, dV=8.616e-01, fp64=8.306e-01 (tile-only G=1,N_q=4=6.697e-01, group-only G=4,N_q=1=6.214e-01)
+  ok    F2 vs fp32-operand ref (save_O=fp16, 80.5 MiB, repair +32.0 MiB, seed=777): diffuse dQ=6.895e-05 (<1e-4 bar), peaked dQ=3.753e-03 vs ref 2.981e-06 (1259.2x worse), dV=3.633e-07
+  ok    F2 vs FA2-faithful baseline (P,dS rounded to fp16/bf16 before GEMMs): diffuse 1.15x (fp16) / 1.25x (bf16); peaked no-offset 2.99x (fp16) / 2.88x (bf16); peaked+V10 7.05x (fp16: 3.759e-03 vs 5.335e-04) / 6.40x (bf16: 2.739e-02 vs 4.276e-03)
+  ok    Tri-contract C_num witness (variant mixed-precision vs own fp64, seed=505/777): F1 passes C_num (diff=1.28e-07, peak=2.98e-06, swamp=1.21e-07) while failing C_adj (8.306e-01)
+  ok    F3 3-way control (kv_grad_accum=fp16, seed=505): retained==spilled_fp32 (0.0), diffuse dK=1.8575e-04 vs 1.0930e-07 (1699.4x, ~1,700x), swamp tail dV=0.9296; KV-outer SRAM B_kv=128:192KiB (F3:128KiB<=163KiB A100), B_kv=192:288KiB>227KiB (F3:192KiB<=227KiB H100), B_kv=256:384KiB; RF-resident acc_dk/dv (256 thr): fp32@128=128 regs/thr, F3@192=96 regs/thr (184/208 KiB SMEM), fp32@256=256>255 regs/thr (overflows SM RF)
+
+[13] R4 (Permuted Q-outer / KV-inner), R5 (Spilled fp32) & SRAM-Feasible Tile Sweep
+  ok    R4(fp64) vs R1 O    : sweep max_abs=1.776e-15 (rel=1.356e-16) [canonical T=4096 skipped]
+  ok    R4(fp64) vs R1 lse  : sweep max_abs=8.882e-16 (rel=3.453e-17) [canonical T=4096 skipped]
+  ok    R4(fp64) vs R1 Q_bar: sweep max_abs=1.399e-15 (rel=2.195e-16) [canonical T=4096 skipped]
+  ok    R4(fp64) vs R1 K_bar: sweep max_abs=3.553e-15 (rel=3.006e-16) [canonical T=4096 skipped]
+  ok    R4(fp64) vs R1 V_bar: sweep max_abs=3.997e-15 (rel=2.598e-16) [canonical T=4096 skipped]
+  ok    R4(Q-outer / KV-inner, honest RMW): matches Production (max_abs=0.00e+00), canonical dual Q-overwrite dQ_rel=3.808e-01; T=4096 Q_bar write=64.0 MiB, mandatory KV_bar RMW=4224.0 MiB, SRAM=160.0 KiB (2112 causal steps)
+  ok    R5(KV-outer, spill_kv_accum_to_hbm=True): bitwise==Ref (diff=0.0e+00), SRAM=64.0 KiB, T=4096 KV spill R/W=2112.0/2112.0 MiB + Q_bar RMW=2112.0 MiB (2112 causal steps)
+  ok    SRAM-feasible tile sweep (H100 <= 227 KiB/block, mult-32 grid): KV-outer best (32,128)=3889.0 MiB vs R4 1-hd best (160,32)=4607.0 MiB (1.18x, pers=200KiB), R4 1-hd pow2 (128,128)=5504.5 MiB (1.42x), R4 grp best (32,32)=5384.5 MiB (1.38x); frozen-tile naive R4 1-hd (32,128)=21344.5 MiB (5.49x)
+
+[14] Instrumented Accounting Layer (analytic == runtime counters)
+  ok    SaveSet per-dtype accounting (counter==analytic): Step4=112.5 MiB (48.0 fp16 + 64.5 fp32), F2=80.5 MiB (80.0 fp16 + 0.5 fp32), MatKV=160.5 MiB, DenseScores=1136.5 MiB, fp64=321.0 MiB
+  ok    Per-block SRAM coexistence & launch (vs H100 227 KiB / A100 163 KiB): Ref(128)=192KiB (RF-split; 1-stg 264KiB, 2-stg 288KiB), F3(128)=128KiB (SMEM-only; 1-stg 200KiB<=227KiB), F3(192)=192KiB (RF-split; 1-stg 280KiB; 96KiB RF -> 184/208KiB SMEM), exact key caps H100=151(fp32)/227(F3), A100=108(fp32)/163(F3); R5=64KiB, R4(grp/1-hd)=160/40KiB
+  ok    Canonical T=4096 HBM traffic (counter==analytic, zero uncharged spills): fwd-write Prod=96.5 vs F2=32.5 MiB (true O_out reuse); bwd Prod=3889.0, F2=3857.0, F3=3873.0, F3@192=2674.17 (N_kv=22), OverTiled(256)=2089.0, MatKV=3937.0, R4(grp)=5504.5, R4(1-hd)=21344.5, R5=8081.0 MiB; HBM peak-live tiled=272.5 MiB vs dense(4 fp32 score mats)=8464.5 MiB
+
+[15] Parametric Sweeps with Interior Crossings (F1, F2, F3)
+  ok    F1 (G x N_q) sweep (Fig. 12.1 == witness at G=4: N_q=1 0.6214, N_q=4 0.8306): (G=1,N_q=1)=9.34e-08 (bitwise==Ref), G-curve=[0.0, 0.416, 0.621, 0.705] (interior idx@0.25=1, idx@0.55=2), N_q-curve=[0.0, 0.468, 0.674, 0.802] (interior idx@0.25=1, idx@0.55=2), diag=[0.0, 0.628, 0.831, 0.919] (interior idx@0.70=2)
+  ok    F2 peakedness (beta) sweep: dQ_rel=4.34e-05->4.55e-03 (interior idx@2e-4=1, idx@1e-3=3), dK_rel=4.51e-05->4.25e-03 (interior idx@2e-4=1, idx@1e-3=3), Step4 max dQ_rel=5.18e-06
+  ok    F2 decoupled grid: at fixed diffuse rows (max_p=0.150) ||O||-offset drives dQ 5.9e-05 -> 5.4e-03 (91x), crossing 1e-3 at idx=4; V-scaling control spread 1.00 (scale-invariant, as required); peaked rows amplify at every offset (beta=3 vs beta=1: 1.5e-03 vs 6.4e-04 at offset 4)
+  ok    F3 SRAM & absorption sweeps: SRAM Step4=[48.0, 96.0, 192.0, 288.0, 384.0, 768.0] KiB (H100 idx=3) vs F3=[32.0, 64.0, 128.0, 192.0, 256.0, 512.0] KiB (H100 idx=4) vs R5=[16.0, 32.0, 64.0, 96.0, 128.0, 256.0] KiB; tail-alpha dV_rel=1.36e-03->9.30e-01 (idx@0.02=2, idx@0.50=3, dK_end=9.07e-01, Step4_max=4.24e-03 < 5.5e-3 portable bound); N_q dV idx@1.4e-4=1
+
+==============================================================================
+CH12_KERNELS_VERIFY_PASSED
+==============================================================================

@@ -1,0 +1,14 @@
+==========================================================================
+Public companion gate report -- Chapter 4 -- canonical graph and shape ledger
+==========================================================================
+PASS  G1    verification source present: code/ch04/ch04_graph_ledger.py
+PASS  G2    captured output present with marker 'CH04_GRAPH_LEDGER_PASSED'
+PASS  G3    50 successful checks captured
+PASS  G4    7 shared module(s) present: attention.py, costs.py, graph.py, ledger.py, residual.py, rope.py, rmsnorm.py
+PASS  G5    1 figure(s) and 1 generator(s) present
+N/A   G6    chapter owns no CSV fixture
+PASS  G7    no machine-local or private-layout strings found
+
+6 pass, 1 n/a, 0 fail
+
+Chapter 4 -- canonical graph and shape ledger: PUBLIC COMPANION GATES PASSED

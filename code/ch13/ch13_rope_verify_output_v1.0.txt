@@ -1,0 +1,165 @@
+==============================================================================
+Chapter 13 -- rotary position embedding and context scaling
+Row-vector convention (contract C1): Q = Q~ R_t^T, R_t = [[c,-s],[s,c]],
+theta_{t,j} = t * base^(-2j/d_h).
+==============================================================================
+
+[1] three implementations of one rotation
+    T=64 d_h=8 base=10000 dtype=torch.float64
+    relative error against the block-diagonal matrix:
+        matrix:  forward 0.000e+00   reverse 0.000e+00   norm err 0.000e+00
+       complex:  forward 3.583e-17   reverse 4.143e-17   norm err 0.000e+00
+        sliced:  forward 0.000e+00   reverse 2.652e-17   norm err 0.000e+00
+  ok    complex forward matches the block-diagonal matrix to 3.58e-17
+  ok    complex reverse matches the block-diagonal matrix to 4.14e-17
+  ok    sliced forward matches the block-diagonal matrix to 0.00e+00
+  ok    sliced reverse matches the block-diagonal matrix to 2.65e-17
+  ok    matrix preserves ||q|| to 0.00e+00 (orthogonality, checked not assumed)
+  ok    complex preserves ||q|| to 0.00e+00 (orthogonality, checked not assumed)
+  ok    sliced preserves ||q|| to 0.00e+00 (orthogonality, checked not assumed)
+
+[2] the sign trap: a wrong sign is still an orthogonal rotation
+    rotating by -theta instead of +theta: relative error 0.4890
+    and it is a perfect rotation:        True
+  ok    the WRONG sign is norm-preserving too -- so norms cannot catch it
+  ok    but it is wrong by 48.90% in relative error, which the matrix reference does catch
+
+[3] q_m^T k_n depends only on (m - n)
+    528 position pairs (m, n), translations c in 1, 3, 7
+    worst translation deviation (m,n) vs (m+c,n+c): 0.000e+00
+    angle closure  max |(theta_m - theta_n) - (m-n) f| = 1.665e-16
+    score by implementation: matrix=0.513543789108, complex=0.513543789108, sliced=0.513543789108
+  ok    translation invariance is EXACTLY zero, not merely small
+  ok    the angle identity theta_m - theta_n = (m-n) * inv_freq holds to 1.67e-16
+  ok    all three implementations return the BIT-IDENTICAL attention score
+
+[4] the adjoint of a rotation by theta is a rotation by -theta
+    R(phi)^T R(phi) - I                       max 2.220e-16
+    R(phi)^T R(psi) - R(psi - phi)            max 2.220e-16
+    R(-psi) v  vs  R(psi)^T v                 max 2.220e-16
+    reverse vs autograd,   matrix: 0.000e+00
+    reverse vs autograd,  complex: 0.000e+00
+    reverse vs autograd,   sliced: 0.000e+00
+  ok    R_t is orthogonal: R^T R = I
+  ok    R(phi)^T R(psi) = R(psi - phi), so the transpose is a rotation
+  ok    rotating the adjoint by -psi equals applying R_psi^T
+  ok    every implementation's reverse matches autograd EXACTLY (0.0)
+    forward applied twice, deviation 0.4734  <- rotation by 2*theta, not the identity
+
+[5] reverse-then-forward is the identity
+      matrix: 5.183e-17
+     complex: 5.164e-17
+      sliced: 5.879e-17
+  ok    matrix: reverse(forward(q)) == q to 5.18e-17
+  ok    complex: reverse(forward(q)) == q to 5.16e-17
+  ok    sliced: reverse(forward(q)) == q to 5.88e-17
+  ok    forward(forward(q)) is 47.34% wrong, so using the forward as its own backward is detectable
+
+[6] why the block-diagonal matrix is never built
+    T=4096 d_h=64 float32(4 B)
+    dense matrix              67,108,864 B (64.0 MiB)
+    nonzeros                     524,288
+    density                      3.1250%
+    dense FLOPs               33,554,432
+    FLOPs actually needed        524,288
+    waste ratio                     64.0x
+    cos/sin angle table             524,288 B (0.50 MiB)  <- what is actually stored
+    waste vs the angle table            128x
+  ok    the matrix is 3.1250% dense -- 2x2 blocks on a diagonal
+  ok    a dense multiply does 64x the necessary work
+  ok    and it would cost 128x more memory than the angle table it is built from
+
+[7] context extension: the ALGEBRA does not degrade
+    q^T R_{m-n} k mentions neither m nor n, so probing at an
+    out-of-range position cannot change the score. Measured:
+    probe distance held FIXED at delta=512, probe position t swept [256, 1024, 2047, 3071, 4095]
+    (positions with t - delta < 0 are skipped: the guard in relative_score exists for exactly this)
+         t  in train |    f32 pow    f32 exp    f64 pow   (ULPs of the logit)
+      1024      True |       75.7      137.7      413.1
+      2047      True |      749.4      749.4      438.9
+      3071     False |     1070.0      761.7     1143.5
+      4095     False |      971.3      990.1     1160.5
+  ok    every reported probe is in range; no negative index was read
+
+[8] what DOES degrade: numerical accuracy, growing with position
+    float32 only, exponential form, delta=1, score mean |S| = 6.3420, score std = 7.9955
+         t |  max abs err      rms err       ULPs     rms/SD
+      2047 |    7.213e-04    1.305e-04      954.0   1.63e-05
+      4095 |    1.905e-03    3.351e-04     2519.7   4.19e-05
+    ULP growth 2047 -> 4095: 2.64x (position ratio 2.00x)
+  ok    doubling the position grows the float32 error 2.64x -- the cliff is real
+  ok    but at 4.2e-05 of the score's own SD it is immaterial; the cliff is a precision result, not a failure
+
+[9] base ** (-2j/d) versus exp(-2j log(base)/d)
+    at t=4095, delta=512, float64 (20x more precision than float32):
+      pow form      1160.5 ULPs
+      exp form      1158.6 ULPs  (this IS the reference, so zero by construction)
+    formula-choice cost grows 2.81x from t=1024 to t=4095
+  ok    the pow form is worth 1161 ULPs of a float64 logit at the extended position
+  ok    and that cost GROWS with context length, because the frequency error is multiplied by t
+
+[10] what linear and NTK-aware scaling cost
+    trained N=2048, extended to 4096, alpha=2.0, NTK base 10000 -> 20452.229
+    RMS deviation from the TRAINED geometry, in units of the trained score's SD:
+     delta  in train |   linear      ntk    naive
+         1      True |   0.1325   0.0124   0.1325
+         8      True |   0.7052   0.0990   0.7052
+        64      True |   0.8776   0.6893   0.8776
+       256      True |   1.1694   0.9329   1.1694
+      1024      True |   1.3089   1.2085   1.3089
+      2048     False |   1.1899   1.2542   1.1899
+      3072     False |   1.4308   1.3042   1.4308
+      4095     False |   1.4234   1.2806   1.4234
+    local band delta<=64:      linear 0.5718  ntk 0.2669  -> NTK better by 2.14x
+    trained band delta<=2047: linear 0.8387  ntk 0.5884  -> NTK better by 1.43x
+    long band delta>2048:  linear 1.3480  ntk 1.2797
+  ok    NTK-aware preserves local geometry better than linear (0.2669 vs 0.5718 SD)
+  ok    linear interpolation already distorts ADJACENT tokens by 0.57 SD -- it does not preserve local structure
+  ok    NTK-aware's advantage where it is claimed is 2.14x
+  ok    BUT in the long band NTK also deviates by 1.28 SD: extension is not free and NTK does not fix the long range
+
+[11] scaling the angles is NOT NTK-aware scaling
+    d_h=64 alpha=2.0 base 10000 -> NTK base 20452.229
+       j     inv_freq  linear ratio   ntk ratio  ntk/linear
+       0   1.0000e+00      0.500000    1.000000    2.000000
+       1   7.4989e-01      0.500000    0.977889    1.955777
+       2   5.6234e-01      0.500000    0.956266    1.912532
+       8   1.0000e-01      0.500000    0.836209    1.672418
+      16   1.0000e-02      0.500000    0.699245    1.398491
+      30   1.7783e-04      0.500000    0.511306    1.022611
+      31   1.3335e-04      0.500000    0.500000    1.000000
+    theta_t / alpha equals linear interpolation, bitwise: True (max difference 0.0e+00)
+    versus TRUE NTK it differs by up to 2047.5 radians (50.0% relative)
+  ok    dividing the angles by alpha IS linear interpolation, bit for bit
+  ok    linear scaling multiplies EVERY frequency by the same 0.500000
+  ok    NTK-aware scales frequencies by ratios spanning 2.00x, from 0.500000 to 1.000000
+  ok    the NTK/linear ratio is exactly alpha^(-2j/(d-2)): 1.000000 at j=0 down to 0.500000 at the slowest pair
+
+[12] the shipped implementation is the cheap one
+  ok    slicing preserves shape (1, 4096, 64)
+  ok    the sliced form allocates one output tensor and never the rotation
+  ok    an odd d_h is refused rather than silently mis-paired
+
+[12b] long-context phase tables need working precision (v1.2.1)
+  ok    a half-precision table request returns the fp32 working-precision table (got torch.float32/torch.float32), never a quantized one
+  ok    the fp32 table tracks the fp64 table to 4.85e-04 rad at T=8192, d_h=128 (fp32 position rounding, not aliasing)
+  ok    raw fp16/bf16 position ids collapse 8192 positions to 4097/897 distinct values -- the aliasing the working-precision table rule exists to prevent
+  ok    fp16 rotation at T=8192 preserves norms to 1.21e-04 relative (fp16 storage rounding only; angles evaluated in fp32)
+  ok    and the reverse rotation returns finite values at T=8192 in fp16
+
+[13] how much of this is sampling error
+    2048 random (q, k) draws per seed, seeds [11, 12, 13, 14, 15]; the statistics are means, so they carry error
+    metric                                 mean        sd    rel sd
+    linear_dev_in_sd_local               0.5726   0.00377     0.66%
+    ntk_dev_in_sd_local                  0.2704   0.00400     1.48%
+    linear_dev_in_sd_trained_band        0.8347   0.00491     0.59%
+    ntk_dev_in_sd_trained_band           0.5873   0.00419     0.71%
+    linear_dev_in_sd_long_band           1.3656   0.01687     1.24%
+    ntk_dev_in_sd_long_band              1.2739   0.01387     1.09%
+    worst relative sample standard deviation across seeds: 1.48%
+  ok    every reported scaling deviation is stable to better than 1.5% across 5 seeds
+  ok    and the NTK advantage (2.14x) is an order of magnitude larger than that error, so the comparison survives it
+
+==============================================================================
+CH13_ROPE_VERIFY_PASSED
+==============================================================================
